@@ -37,4 +37,7 @@ with sync_playwright() as p:
  click('ask');t.locator('#chat input').fill('Help');t.locator('#chat button').click()
  t.get_by_text('Check units first',exact=False).wait_for()
  assert calls==['Detailed notes','Paper analysis','Paper analysis','Tutor'],calls
+ t.wait_for_load_state("networkidle")
+ t.unroute_all(behavior="wait")
+ b.close()
  print('Mock signed-in browser flows passed')

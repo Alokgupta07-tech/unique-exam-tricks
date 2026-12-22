@@ -29,6 +29,7 @@ import {
   Trash2,
   Send,
   LogOut,
+  KeyRound,
   Settings2,
   Target,
   NotebookPen,
@@ -105,6 +106,9 @@ function toast(t) {
   clearTimeout(toastId);
   toastId = setTimeout(() => ($("#toast").textContent = ""), 5200);
 }
+dialog.addEventListener("close", () => {
+  if (!dialog.open) dialog.replaceChildren();
+});
 function modal(html) {
   dialog.innerHTML = btn("close", icon(X), "close") + html;
   dialog.showModal();
@@ -171,12 +175,45 @@ async function boot() {
   render();
   if (user && !version) settings();
 }
-async function signIn() {
-  modal(
-    `<h2>Sign in to study</h2><p>Save your own notes, create a plan and ask your AI tutor. Demo activity stays on this browser.</p>${db ? `<form id="email"><label>Email address<input required type="email" name="email" autocomplete="email" placeholder="you@example.com"></label><button class="primary wide">Email me a sign-in link</button></form>` : '<p class="notice">This preview runs in demo mode. Connect Supabase to enable email and Google sign-in.</p>'}${btn("close", "Explore demo", "wide")}`,
-  );
+const passwordFields = (fresh) => `
+<label>${fresh ? "New password" : "Password"}<input required type="password" name="password" autocomplete="${fresh ? "new-password" : "current-password"}" ${fresh ? 'minlength="12" placeholder="12 or more characters"' : ""}></label>
+${fresh ? '<label>Confirm password<input required type="password" name="confirm" autocomplete="new-password"></label>' : ""}`;
+function setPassword() {
+  if (!user) return signIn();
+  modal(`<h2>Set password</h2><p>Use this password next time you sign in as ${esc(user.email)}.</p>
+ <form id="password"><input type="hidden" name="username" autocomplete="username" value="${esc(user.email)}">${passwordFields(true)}<button class="primary wide">Save password</button></form>`);
+}
+async function signIn(mode = "login") {
+  const email = dialog.open
+    ? dialog.querySelector('[name="email"]')?.value || ""
+    : "";
+  const signup = mode === "signup",
+    link = mode === "magic";
+  const title = signup
+    ? "Create an account"
+    : link
+      ? "Sign in by email"
+      : "Sign in to study";
+  const help = signup
+    ? "Use an email you can verify."
+    : link
+      ? "Already used an email link or forgot your password? Sign in from your inbox, then choose Set password in the menu."
+      : "Access your notes, practice tests and study plan.";
+  modal(`<h2>${title}</h2><p>${help}</p>${
+    db
+      ? `
+ <form id="email" data-mode="${mode}">
+ <label>Email address<input required type="email" name="email" autocomplete="username" placeholder="you@example.com" value="${esc(email)}"></label>
+ ${link ? "" : passwordFields(signup)}
+ <button class="primary wide">${link ? "Email me a sign-in link" : signup ? "Create account" : "Sign in"}</button>
+ </form>
+ ${mode === "login" ? btn("magic", "Forgot password? Email me a link", "wide link") + btn("signup", "Create an account", "wide outline") : btn("login", "Back to sign in", "wide")}
+ `
+      : '<p class="notice">This preview runs in demo mode. Connect Supabase to enable sign-in.</p>'
+  }
+ ${btn("close", "Explore demo", "wide")}`);
   const form = dialog.querySelector("#email");
-  if (!db || !form) return;
+  if (!db || !form || mode !== "login") return;
   // Email stays usable while the provider configuration loads.
   try {
     const response = await fetch(
@@ -225,7 +262,7 @@ function render() {
  <div class="divider"></div><small>Study tools</small>
  ${["Video to notes", "Revision notes", "PYQ analysis", "Flashcards"].map((s, i) => btn("tool" + i, icon([Video, Zap, FileQuestionMark, Layers][i]) + s)).join("")}
  <div class="spacer"></div><section class="focus"><b>${icon(Timer)} Focus timer</b><strong id="time"></strong><div>${btn("timer", icon(timer ? Pause : Play, 16) + (timer ? "Pause" : "Start"), "primary")}${btn("reset", icon(RotateCcw, 16) + " Reset")}</div></section>
- ${btn("settings", icon(Settings2) + "Study preferences")}${user ? btn("logout", icon(LogOut) + "Sign out") : ""}</aside>
+ ${btn("settings", icon(Settings2) + "Study preferences")}${user ? btn("password", icon(KeyRound) + "Set password") + btn("logout", icon(LogOut) + "Sign out") : ""}</aside>
  <main><header>${btn("menu", icon(Menu), "menu")}<b>${page === 5 ? "Study pack" : nav[page]}</b><div class="spacer"></div><span class="date">${icon(CalendarDays, 17)}${new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>
  <span class="streak">${icon(Flame, 17)}${streak(data.tasks)} days</span>${user ? btn("settings", esc(p.name[0]), "avatar") : btn("login", "Sign in", "primary")}</header>
  <div class="content"><p id="sync" class="notice" ${conflict ? "" : "hidden"}>Changes could not sync. Save any notes as PDF before reloading to check for another edit.</p>
@@ -564,15 +601,92 @@ document.addEventListener("submit", async (e) => {
         go(2);
         break;
       }
+      case "password":
       case "email": {
-        const { error } = await db.auth.signInWithOtp({
-          email: params.email,
-          options: { emailRedirectTo: location.origin },
-        });
-        if (error) throw error;
-        modal(
-          "<h2>Check your inbox</h2><p>Open the email link to sign in.</p>",
-        );
+        const form = e.target,
+          submit = form.querySelector(
+            'button[type="submit"],button:not([type])',
+          );
+        if (submit.disabled) return;
+        const mode = form.dataset.mode || "password";
+        if (
+          (mode === "password" || mode === "signup") &&
+          params.password !== params.confirm
+        )
+          throw Error("The passwords do not match.");
+        const email = params.email?.trim();
+        const password = params.password;
+        submit.disabled = true;
+        form.setAttribute("aria-busy", "true");
+        const original = submit.textContent;
+        submit.textContent = "Please wait…";
+        try {
+          let result;
+          if (mode === "login")
+            result = await db.auth.signInWithPassword({ email, password });
+          else if (mode === "signup")
+            result = await db.auth.signUp({
+              email,
+              password,
+              options: { emailRedirectTo: location.origin },
+            });
+          else if (mode === "magic")
+            result = await db.auth.signInWithOtp({
+              email,
+              options: {
+                emailRedirectTo: location.origin,
+                shouldCreateUser: false,
+              },
+            });
+          else result = await db.auth.updateUser({ password });
+          if (!form.isConnected || !dialog.open) return;
+          if (result.error) {
+            const code = result.error.code;
+            if (code === "invalid_credentials")
+              throw Error(
+                "Check your email and password. If you previously used a link, sign in by email to set your password.",
+              );
+            if (code === "email_not_confirmed")
+              throw Error(
+                "Verify your email before signing in. Check your inbox for the confirmation link.",
+              );
+            if (result.error.status === 429)
+              throw Error(
+                "Too many attempts. Please wait before trying again.",
+              );
+            if (
+              code === "email_address_not_authorized" ||
+              code === "email_address_invalid"
+            )
+              throw Error(
+                "Email delivery is restricted for this address. Check the address or contact support.",
+              );
+            throw result.error;
+          }
+          if (mode === "password") {
+            form.reset();
+            dialog.close();
+            toast("Password saved. You can now sign in directly.");
+          } else if (
+            mode === "magic" ||
+            (mode === "signup" && !result.data.session)
+          ) {
+            modal(
+              "<h2>Check your inbox</h2><p>" +
+                (mode === "magic"
+                  ? "If your account is eligible, open the sign-in link, then choose Set password in the menu."
+                  : "Open your confirmation link to verify your email. If you already have an account, sign in instead.") +
+                "</p>" +
+                btn("login", "Back to sign in", "primary wide"),
+            );
+          }
+        } catch (err) {
+          if (form.isConnected && dialog.open) throw err;
+        } finally {
+          submit.disabled = false;
+          submit.textContent = original;
+          form.removeAttribute("aria-busy");
+        }
         break;
       }
     }
@@ -600,8 +714,12 @@ document.addEventListener("click", async (e) => {
     case "menu":
       document.body.classList.toggle("open");
       return;
+    case "password":
+      return setPassword();
+    case "magic":
+    case "signup":
     case "login":
-      return signIn();
+      return signIn(a);
     case "google": {
       const { error } = await db.auth.signInWithOAuth({
         provider: "google",

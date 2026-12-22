@@ -111,7 +111,7 @@ for (const body of [
   { mode: "Paper analysis", pdf: await pdf.saveAsBase64() },
   {
     mode: "Detailed notes",
-    url: "https://www.youtube.com/watch?v=9hE5-98ZeCg",
+    url: "https://www.youtube.com/watch?v=WUvTyaaNkzM",
   },
 ]) {
   const res = {
@@ -132,7 +132,14 @@ for (const body of [
   const pass =
     res.code === 200 &&
     (body.mode === "Tutor" ? output.text?.includes("56") : validPack(output));
-  console.log("CHECK", body.mode, res.code, pass ? "PASS" : "FAIL");
+  console.log(
+    "CHECK",
+    body.mode,
+    res.code,
+    pass ? "PASS" : "FAIL",
+    output.error || "",
+    output.sections?.length,
+  );
   if (!pass) {
     failures++;
     if (body.mode === "Tutor") break;

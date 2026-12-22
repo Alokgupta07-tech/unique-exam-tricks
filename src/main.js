@@ -1,0 +1,702 @@
+import "@fontsource-variable/plus-jakarta-sans/index.css";
+import "./style.css";
+import { createClient } from "@supabase/supabase-js";
+import {
+  createElement,
+  LayoutDashboard,
+  LibraryBig,
+  CalendarDays,
+  ChartNoAxesColumn,
+  MessagesSquare,
+  GraduationCap,
+  Flame,
+  Menu,
+  X,
+  ArrowRight,
+  BookOpen,
+  FileText,
+  UploadCloud,
+  Zap,
+  Sparkles,
+  Clock3,
+  Check,
+  Plus,
+  BrainCircuit,
+  Layers,
+  ArrowUpRight,
+  ChevronRight,
+  Printer,
+  Trash2,
+  Send,
+  LogOut,
+  Settings2,
+  Target,
+  NotebookPen,
+  Atom,
+  FlaskConical,
+  Sigma,
+  Timer,
+  Play,
+  Pause,
+  RotateCcw,
+  FileQuestionMark,
+  Video,
+} from "lucide";
+import { day, plan, totals, streak, video } from "./core.js";
+import { initial } from "./sample.js";
+const $ = (s) => document.querySelector(s),
+  app = $("#app"),
+  dialog = $("dialog");
+const icon = (i, size = 19) =>
+  createElement(i, {
+    width: size,
+    height: size,
+    "stroke-width": 1.9,
+    "aria-hidden": "true",
+  }).outerHTML;
+const esc = (v) =>
+  String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+const btn = (a, t, cl = "") =>
+  `<button type="button" data-a="${a}" ${a === "menu" || a === "close" ? 'aria-label="' + a + '"' : ""} class="${cl}">${t}</button>`;
+const env = import.meta.env,
+  db =
+    env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
+      ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY)
+      : null;
+const nav = [
+    "Dashboard",
+    "My library",
+    "Study planner",
+    "Progress",
+    "AI tutor",
+  ],
+  icons = [
+    LayoutDashboard,
+    LibraryBig,
+    CalendarDays,
+    ChartNoAxesColumn,
+    MessagesSquare,
+  ];
+const modes = ["Detailed notes", "Quick revision", "Paper analysis"];
+let user,
+  data,
+  version = 0,
+  page = 0,
+  mode = 0,
+  pdf = false,
+  source = "",
+  file,
+  pack = 0,
+  tab = 0,
+  q = 0,
+  answers = [],
+  selectedDay = day(),
+  busy = "",
+  timer,
+  remaining = 1500,
+  until,
+  toastId,
+  saving = Promise.resolve(),
+  conflict = false,
+  contextPack = -1;
+const demoKey = "uet-demo-2";
+function toast(t) {
+  $("#toast").textContent = t;
+  clearTimeout(toastId);
+  toastId = setTimeout(() => ($("#toast").textContent = ""), 5200);
+}
+function modal(html) {
+  dialog.innerHTML = btn("close", icon(X), "close") + html;
+  dialog.showModal();
+}
+function save() {
+  const copy = structuredClone(data);
+  if (!user) {
+    localStorage.setItem(demoKey, JSON.stringify(copy));
+    return;
+  }
+  saving = saving
+    .then(async () => {
+      if (conflict) return;
+      const session = await db.auth.getSession();
+      if (session.data.session?.user.id !== user.id)
+        throw Error("Session changed");
+      const table = db.from("workspaces");
+      const r = await (
+        version
+          ? table
+              .update({ data: copy, version: version + 1 })
+              .eq("id", user.id)
+              .eq("version", version)
+          : table.insert({ id: user.id, data: copy })
+      )
+        .select("version")
+        .single();
+      if (r.error) throw r.error;
+      version = r.data.version;
+    })
+    .catch(() => {
+      conflict = true;
+      $("#sync").hidden = false;
+    });
+}
+async function boot() {
+  if (db) {
+    const { data: s, error } = await db.auth.getSession();
+    if (error) throw error;
+    user = s.session?.user;
+    if (user) {
+      const r = await db
+        .from("workspaces")
+        .select("data,version")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (r.error) throw r.error;
+      version = r.data?.version || 0;
+      data = r.data?.data || initial(false);
+      if (!version)
+        data.profile.name =
+          user.user_metadata.full_name || user.email.split("@")[0];
+    }
+  }
+  db?.auth.onAuthStateChange((event, session) => {
+    if (
+      (event === "SIGNED_OUT" && user) ||
+      (event === "SIGNED_IN" && session?.user.id !== user?.id)
+    )
+      location.reload();
+  });
+  if (!user)
+    data = JSON.parse(localStorage.getItem(demoKey) || "null") || initial(true);
+  render();
+  if (user && !version) settings();
+}
+function signIn() {
+  modal(
+    `<h2>Sign in to study</h2><p>Save your own notes, create a plan and ask your AI tutor. Demo activity stays on this browser.</p>${db ? btn("google", '<strong class="g">G</strong>Continue with Google', "wide outline") + `<form id="email"><label>Email address<input required type="email" name="email" autocomplete="email" placeholder="you@example.com"></label><button class="primary wide">Email me a sign-in link</button></form>` : '<p class="notice">This preview runs in demo mode. Connect Supabase to enable email and Google sign-in.</p>'}${btn("close", "Explore demo", "wide")}`,
+  );
+}
+function settings() {
+  const p = data.profile;
+  const field = (key, title, opts = 'required maxlength="120"') =>
+    `<label>${title}<input name="${key}" value="${esc(p[key])}" ${opts}></label>`;
+  modal(
+    `<h2>Personal study plan</h2><p>Changes replace upcoming tasks. Completed work is kept.</p><form id="profile">${field("name", "First name")}${field("exam", "Target exam")}${field("subjects", "Subjects, separated by commas")}${field("weak", "Topic needing extra practice", 'maxlength="100"')}${field("date", "Exam date", 'required type="date" min="' + day(1) + '" max="' + day(366) + '"')}${field("minutes", "Daily minutes", 'required type="number" min="15" max="720"')}${field("language", "Study language")}<button class="primary">Build my plan ${icon(ArrowRight)}</button></form>`,
+  );
+}
+const shortDate = (d) =>
+  new Date(d + "T12:00:00").toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+  });
+function render() {
+  const p = data.profile;
+  app.innerHTML = `<aside><div class="brand"><span>${icon(GraduationCap, 27)}</span>Unique Exam<br>Tricks</div>
+ <nav>${nav.map((n, i) => btn("nav" + i, icon(icons[i]) + n, i === page ? "active" : "")).join("")}</nav>
+ <div class="divider"></div><small>Study tools</small>
+ ${["Video to notes", "Revision notes", "PYQ analysis", "Flashcards"].map((s, i) => btn("tool" + i, icon([Video, Zap, FileQuestionMark, Layers][i]) + s)).join("")}
+ <div class="spacer"></div><section class="focus"><b>${icon(Timer)} Focus timer</b><strong id="time"></strong><div>${btn("timer", icon(timer ? Pause : Play, 16) + (timer ? "Pause" : "Start"), "primary")}${btn("reset", icon(RotateCcw, 16) + " Reset")}</div></section>
+ ${btn("settings", icon(Settings2) + "Study preferences")}${user ? btn("logout", icon(LogOut) + "Sign out") : ""}</aside>
+ <main><header>${btn("menu", icon(Menu), "menu")}<b>${page === 5 ? "Study pack" : nav[page]}</b><div class="spacer"></div><span class="date">${icon(CalendarDays, 17)}${new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>
+ <span class="streak">${icon(Flame, 17)}${streak(data.tasks)} days</span>${user ? btn("settings", esc(p.name[0]), "avatar") : btn("login", "Sign in", "primary")}</header>
+ <div class="content"><p id="sync" class="notice" ${conflict ? "" : "hidden"}>Changes could not sync. Save any notes as PDF before reloading to check for another edit.</p>
+ ${busy ? '<p class="notice" role="status">' + esc(busy) + "</p>" : ""}
+ ${[home, library, planner, progress, tutor, reader][page]()}</div></main>`;
+  clock();
+  import("./art.js").then((m) => m.mount($("#art"))).catch(() => {});
+  if ($("#chatlog")) $("#chatlog").scrollTop = $("#chatlog").scrollHeight;
+}
+function home() {
+  const p = data.profile;
+  return `<div class="row welcome"><div><h1>Welcome${user && !version ? "" : " back"}, ${esc(p.name.split(" ")[0])}!</h1><p>${(!user ? '<span class="mobile-demo">Demo · </span>' : "") + esc(p.exam || "Set your target exam")} · ${Math.max(0, Math.round((Date.parse(p.date) - Date.parse(day())) / 86400000))} days to go</p></div>${!user ? btn("login", "Demo workspace", "badge") : btn("settings", icon(Target) + " Edit goal", "outline")}</div>
+ <section class="hero"><div id="art"><span>🎓</span></div><div class="heroform">
+ <h2>What are we studying?</h2>
+ <div class="tabs">${btn("video", '<span class="yt">▶</span>YouTube link', pdf ? "" : "chosen")}${btn("pdf", icon(FileText, 17) + "Upload PDF", pdf ? "chosen" : "")}</div>
+ <form id="create"><div class="source">${pdf ? `<label class="file">${icon(UploadCloud)}<span>${esc(file?.name || "Choose a PDF or drop it here")}</span><input type="file" accept="application/pdf" id="file"></label>` : `<input id="url" aria-label="YouTube link" placeholder="Paste a YouTube link here…" value="${esc(source)}">`}</div>
+ <div class="create"><select aria-label="Study format" id="mode">${modes.map((v, i) => `<option ${i === mode ? "selected" : ""}>${v}</option>`).join("")}</select><button ${busy ? "disabled" : ""}>${icon(Sparkles, 17)} Generate</button></div></form>
+ </div></section>
+ <div class="quick">${["Quick revision", "Practice test", "Flashcards", "Ask AI tutor"].map((s, i) => btn("quick" + i, `<span class="tile c${i}">${icon([Zap, NotebookPen, Layers, BrainCircuit][i], 24)}</span>${s}${icon(ArrowUpRight, 16)}`)).join("")}</div>
+ <div class="grid"><section class="panel"><div class="row"><h2>Today’s plan</h2>${btn("nav2", "View plan " + icon(ArrowRight, 15), "link")}</div>${tasks(day())}</section>
+ <section class="panel"><div class="row"><h2>Study activity</h2>${btn("nav3", "Last 7 days " + icon(ChevronRight, 15), "link")}</div>${chart()}</section></div>
+ <section class="panel"><div class="row"><h2>Recent study packs</h2>${btn("nav1", "View all " + icon(ArrowRight, 15), "link")}</div>${packs(3)}</section>`;
+}
+function chart() {
+  const a = Array.from({ length: 7 }, (_, i) => totals(data.tasks, day(i - 6))),
+    sum = a.reduce((a, b) => a + b);
+  return `<h3>${Math.floor(sum / 60)}h ${sum % 60}m <small>completed</small></h3><div class="bars">${a.map((v, i) => `<div><small>${v}m</small><div style="height:${(v * 89) / Math.max(...a, 1)}px"></div>${new Date(day(i - 6) + "T12:00:00").toLocaleDateString("en", { weekday: "short" })}</div>`).join("")}</div>`;
+}
+function tasks(d) {
+  return (
+    data.tasks
+      .map((t, i) =>
+        t.date === d
+          ? btn(
+              "task" + i,
+              `<span class="tile c${i % 4}">${icon([Atom, FlaskConical, Sigma, BookOpen][i % 4])}</span><span><b>${esc(t.topic)}</b><small>${esc(t.action)}</small></span><span class="duration">${icon(Clock3, 14)}${t.minutes} min</span><span class="check">${t.done ? icon(Check, 15) : ""}</span>`,
+              "task " + (t.done ? "done" : ""),
+            )
+          : "",
+      )
+      .join("") ||
+    `<p>No sessions scheduled.</p>${btn("settings", icon(Plus) + " Create a plan", "link")}`
+  );
+}
+function planner() {
+  return `<div class="row"><h1>Study planner</h1>${btn("settings", "Edit plan", "primary")}</div><p>${esc(data.profile.exam)} · ${data.profile.minutes} min a day · Exam on ${shortDate(data.profile.date)}</p>
+ <section class="panel"><div class="row"><h2>${selectedDay === day() ? "Today" : shortDate(selectedDay)}</h2><input aria-label="Study day" type="date" id="day" value="${selectedDay}"></div>${tasks(selectedDay)}</section>
+ <section class="panel"><h2>Coming up</h2>${Array.from(
+   { length: 7 },
+   (_, i) => {
+     const d = day(i + 1);
+     return btn(
+       "date" + d,
+       shortDate(d) +
+         " · " +
+         esc(
+           data.tasks
+             .filter((t) => t.date === d)
+             .map((t) => t.topic)
+             .join(", ") || "Rest day",
+         ),
+       "task",
+     );
+   },
+ ).join("")}</section>`;
+}
+function progress() {
+  return `<h1>Progress</h1><p>${streak(data.tasks)} day streak · ${data.tasks.filter((t) => t.done).length} sessions complete</p><section class="panel"><h2>Last seven days</h2>${chart()}</section><section class="panel"><h2>Practice results</h2>${data.scores.map((s) => `<p>${shortDate(s.date)} · ${esc(s.title)} · ${s.score}/${s.total}<br>${esc(s.missed.join(" • "))}</p>`).join("") || "<p>Finish a test to track scores and questions to revisit.</p>"}</section>`;
+}
+function packs(limit) {
+  return (
+    data.packs
+      .slice(0, limit)
+      .map(
+        (p, i) =>
+          `<div class="row entry">${btn("pack" + i, icon(BookOpen) + esc(p.title) + "<small>" + shortDate(p.date) + "</small>")}${btn("del" + i, icon(Trash2, 16) + " Delete")}</div>`,
+      )
+      .join("") ||
+    btn("nav0", "Generate your first pack " + icon(ArrowRight), "link")
+  );
+}
+function library() {
+  return (
+    '<h1>My library</h1><p>Open a study pack to read, revise or practise.</p><section class="panel">' +
+    packs() +
+    "</section>"
+  );
+}
+function pick(i) {
+  if (!data.packs.length) {
+    mode = i === 1 ? 1 : 0;
+    go(0);
+    toast("Generate a study pack first.");
+    return;
+  }
+  tab = i;
+  modal(
+    "<h2>Choose a study pack</h2>" +
+      data.packs
+        .map((p, k) => btn("choose" + k, icon(BookOpen) + esc(p.title), "task"))
+        .join(""),
+  );
+}
+function reader() {
+  const p = data.packs[pack];
+  const tabs = [
+    "Notes",
+    "Revision",
+    "Exam questions",
+    "Flashcards",
+    "Practice test",
+  ];
+  return `<div class="row"><h1>${esc(p.title)}</h1>${btn("print", icon(Printer) + " Save PDF", "outline")}</div>
+ <div class="tools">${tabs.map((s, i) => btn("tab" + i, s, i === tab ? "active" : "")).join("")}${btn("ask", "Ask tutor", "primary")}</div>
+ <section class="panel document"><h2>${tabs[tab]}</h2><p class="notice">${esc(p.coverage)}\nCheck references against your source. AI can miss topics or make mistakes. Exam priorities are estimates.</p>
+ ${tab < 2 ? p.sections.map((s) => `<article><small>${esc(s.source)}</small><h3>${esc(s.topic)}</h3><p>${esc(tab ? s.revision : s.detail)}</p></article>`).join("") : tab === 2 ? "<p>" + esc(p.patterns) + "</p>" : tab === 3 ? `<p>Card ${q + 1} of ${p.sections.length}</p><details><summary>${esc(p.sections[q].topic)} · Reveal</summary><p>${esc(p.sections[q].revision)}</p></details>${btn("next", "Next card", "primary")}` : quiz(p.quiz)}</section>`;
+}
+function quiz(list) {
+  if (q === list.length)
+    return `<h3>Score · ${answers.filter((a, i) => a === list[i].answer).length}/${list.length}</h3>${btn("tab4", "Try again", "primary")}${list.map((v, i) => `<article>${esc(v.question)}<p>Your answer · ${esc(v.options[answers[i]])}\nCorrect · ${esc(v.options[v.answer])}\n${esc(v.explanation)}</p></article>`).join("")}`;
+  const v = list[q];
+  return `<p>Question ${q + 1} of ${list.length}</p><h3>${esc(v.question)}</h3>${v.options.map((o, i) => btn("answer" + i, esc(o), "task")).join("")}`;
+}
+function tutor() {
+  return `<h1>AI tutor</h1><p>Ask about your exam, a tricky topic or your recent mistakes.</p><section class="panel">
+ <select id="context" aria-label="Tutor reference"><option value="-1">Study plan only</option>${data.packs.map((p, i) => `<option value="${i}" ${contextPack === i ? "selected" : ""}>${esc(p.title)}</option>`).join("")}</select>
+ <div id="chatlog">${data.history.map((m) => `<p class="${m.role}"><b>${m.role === "student" ? "You" : "Tutor"}</b>\n${esc(m.text)}</p>`).join("") || "<p>Try asking “What should I revise today?”</p>"}</div>
+ <form id="chat"><input name="message" aria-label="Question" placeholder="Ask your tutor…" maxlength="2500" required><button class="primary" ${busy ? "disabled" : ""}>${icon(Send)} Send</button></form>${btn("clear", "Clear chat", "link")}<small>AI uses your study profile, recent chat, results and selected notes. Verify important answers.</small></section>`;
+}
+function go(i) {
+  page = i;
+  dialog.close();
+  document.body.classList.remove("open");
+  render();
+  window.scrollTo(0, 0);
+}
+function clock() {
+  const el = $("#time");
+  if (el)
+    el.textContent = [Math.floor(remaining / 60), remaining % 60]
+      .map((x) => String(x).padStart(2, "0"))
+      .join(":");
+}
+function reset() {
+  clearInterval(timer);
+  timer = null;
+  remaining = 1500;
+  render();
+}
+async function ai(body) {
+  const { data: s } = await db.auth.getSession();
+  if (s.session?.user.id !== user.id) throw Error("Sign in again.");
+  const r = await fetch("/api/study", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + s.session.access_token,
+    },
+    body: JSON.stringify(body),
+  });
+  const result = await r
+    .json()
+    .catch(() => ({
+      error: "AI endpoint unavailable. Check deployment and file size.",
+    }));
+  if (!r.ok || result.error) throw Error(result.error || "Request failed.");
+  return result;
+}
+async function generate() {
+  if (!user) return signIn();
+  if (busy) return;
+  if (!pdf && !video(source))
+    return toast("Paste a valid public YouTube link.");
+  if (pdf && !file) return toast("Choose a PDF first.");
+  if (
+    !confirm(
+      "Send this source and your study preferences to Google Gemini for analysis? Only use material you have permission to share.",
+    )
+  )
+    return;
+  const focus = mode,
+    context = { ...data.profile },
+    input = pdf ? file : null,
+    url = video(source);
+  busy = "Reading your source…";
+  render();
+  try {
+    let result;
+    if (input) {
+      if (input.size > 20000000)
+        throw Error("Please select a PDF under 20 MB.");
+      const { PDFDocument } = await import("pdf-lib");
+      const doc = await PDFDocument.load(await input.arrayBuffer()).catch(
+        () => {
+          throw Error("Choose a readable, unlocked PDF.");
+        },
+      );
+      const n = doc.getPageCount();
+      if (!n || n > 120) throw Error("Choose a PDF with 1–120 pages.");
+      const entries = [];
+      for (let start = 0; start < n;) {
+        let end = Math.min(start + 12, n),
+          encoded;
+        do {
+          const part = await PDFDocument.create();
+          const pages = await part.copyPages(
+            doc,
+            Array.from({ length: end - start }, (_, i) => i + start),
+          );
+          pages.forEach((p) => part.addPage(p));
+          encoded = await part.saveAsBase64();
+          if (encoded.length <= 4000000) break;
+          if (--end === start)
+            throw Error("A page is too large. Compress this PDF and retry.");
+        } while (true);
+        busy = "Reading pages " + (start + 1) + "–" + end + " of " + n + "…";
+        render();
+        const label = "Pages " + (start + 1) + "–" + end;
+        const item = await ai({
+          mode: modes[focus],
+          pdf: encoded,
+          context: {
+            ...context,
+            label,
+            previousThemes: entries
+              .map((e) => e.patterns.slice(0, 650))
+              .join("\n")
+              .slice(-9000),
+            request:
+              "Use original page numbering. Compare patterns with previous batches if present.",
+          },
+        });
+        entries.push({
+          ...item,
+          coverage: label + " · " + item.coverage,
+          patterns: label + "\n" + item.patterns,
+        });
+        start = end;
+      }
+      result = {
+        title: entries.length === 1 ? entries[0].title : input.name,
+        coverage: entries.map((x) => x.coverage).join("\n"),
+        patterns: entries.map((x) => x.patterns).join("\n\n"),
+        sections: entries.flatMap((x) => x.sections),
+        quiz: entries.flatMap((x) => x.quiz),
+      };
+    } else result = await ai({ mode: modes[focus], url, context });
+    result.date = day();
+    data.packs.unshift(result);
+    contextPack = -1;
+    pack = q = 0;
+    answers = [];
+    tab = focus;
+    source = "";
+    file = null;
+    save();
+    page = 5;
+  } finally {
+    busy = "";
+    render();
+  }
+}
+async function chat(message) {
+  if (!user) return signIn();
+  if (busy || !message.trim()) return;
+  const p = data.packs[contextPack];
+  const context = {
+    ...data.profile,
+    today: data.tasks.filter((t) => t.date === day()),
+    results: data.scores
+      .slice(0, 3)
+      .map((s) => ({ ...s, missed: s.missed.slice(0, 2) })),
+    history: data.history
+      .slice(-8)
+      .map((m) => ({ ...m, text: m.text.slice(0, 1400) })),
+    notes: p ? JSON.stringify(p.sections).slice(0, 36000) : null,
+  };
+  busy = "Tutor is thinking…";
+  render();
+  try {
+    const { text } = await ai({ mode: "Tutor", message, context });
+    data.history.push(
+      { role: "student", text: message },
+      { role: "tutor", text },
+    );
+    data.history = data.history.slice(-60);
+    save();
+  } finally {
+    busy = "";
+    render();
+  }
+}
+document.addEventListener("input", (e) => {
+  if (e.target.id === "url") source = e.target.value;
+});
+document.addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.id === "mode") mode = el.selectedIndex;
+  if (el.id === "context") contextPack = Number(el.value);
+  if (el.id === "file") {
+    file = el.files[0];
+    render();
+  }
+  if (el.id === "day" && el.value) {
+    selectedDay = el.value;
+    render();
+  }
+});
+document.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const params = Object.fromEntries(new FormData(e.target));
+  try {
+    switch (e.target.id) {
+      case "create":
+        await generate();
+        break;
+      case "chat":
+        await chat(params.message);
+        break;
+      case "profile": {
+        Object.keys(params).forEach((k) => (params[k] = params[k].trim()));
+        if (!params.name || !params.exam || !params.language)
+          throw Error("Complete your profile.");
+        params.minutes = Number(params.minutes);
+        const fresh = plan(params);
+        let credit = totals(data.tasks, day());
+        for (const t of fresh.filter((t) => t.date === day())) {
+          const used = Math.min(credit, t.minutes);
+          credit -= used;
+          t.minutes -= used;
+        }
+        data.tasks = data.tasks
+          .filter((t) => t.done || t.date < day())
+          .concat(fresh.filter((t) => t.minutes > 0));
+        data.profile = params;
+        save();
+        selectedDay = day();
+        go(2);
+        break;
+      }
+      case "email": {
+        const { error } = await db.auth.signInWithOtp({
+          email: params.email,
+          options: { emailRedirectTo: location.origin },
+        });
+        if (error) throw error;
+        modal(
+          "<h2>Check your inbox</h2><p>Open the email link to sign in.</p>",
+        );
+        break;
+      }
+    }
+  } catch (err) {
+    if (e.target.id === "chat" && $("#chat"))
+      $("#chat").elements.message.value = params.message;
+    if (dialog.open) {
+      dialog.querySelector(".err")?.remove();
+      dialog.insertAdjacentHTML(
+        "beforeend",
+        '<p class="err">' + esc(err.message) + "</p>",
+      );
+    } else toast(err.message);
+  }
+});
+document.addEventListener("click", async (e) => {
+  const a = e.target.closest("[data-a]")?.dataset.a;
+  if (!a) return;
+  if (busy && ["del", "clear", "logout"].some((k) => a.startsWith(k)))
+    return toast("Wait for the current request to finish.");
+  const i = Number(a.match(/\d+$/)?.[0]);
+  switch (a.replace(/\d+$/, "")) {
+    case "nav":
+      return go(i);
+    case "menu":
+      document.body.classList.toggle("open");
+      return;
+    case "login":
+      return signIn();
+    case "google": {
+      const { error } = await db.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: location.origin },
+      });
+      if (error) {
+        dialog.close();
+        toast(error.message);
+      }
+      return;
+    }
+    case "logout":
+      await saving;
+      await db.auth.signOut();
+      location.replace(location.origin);
+      return;
+    case "close":
+      return dialog.close();
+    case "settings":
+      return settings();
+    case "pdf":
+      pdf = true;
+      break;
+    case "video":
+      pdf = false;
+      break;
+    case "quick":
+      return i === 3 ? go(4) : pick([1, 4, 3][i]);
+    case "tool":
+      if (i === 3) return pick(3);
+      mode = i;
+      pdf = i === 2;
+      go(0);
+      $("#url")?.focus();
+      return;
+    case "task":
+      if (data.tasks[i].date > day())
+        return toast("This session is scheduled for a future day.");
+      data.tasks[i].done = !data.tasks[i].done;
+      save();
+      break;
+    case "pack":
+      tab = 0;
+    // fall through
+    case "choose":
+      pack = i;
+      q = 0;
+      answers = [];
+      return go(5);
+    case "tab":
+      tab = i;
+      q = 0;
+      answers = [];
+      break;
+    case "next":
+      q = (q + 1) % data.packs[pack].sections.length;
+      break;
+    case "answer": {
+      const p = data.packs[pack];
+      answers.push(i);
+      q++;
+      if (q === p.quiz.length) {
+        const missed = p.quiz
+          .filter((v, j) => v.answer !== answers[j])
+          .map((v) => v.question);
+        data.scores.unshift({
+          title: p.title,
+          date: day(),
+          missed,
+          score: q - missed.length,
+          total: q,
+        });
+        save();
+      }
+      break;
+    }
+    case "ask":
+      contextPack = pack;
+      return go(4);
+    case "clear":
+      if (confirm("Clear conversation?")) {
+        data.history = [];
+        save();
+      }
+      break;
+    case "del":
+      if (confirm("Delete this pack? Quiz history will be kept.")) {
+        data.packs.splice(i, 1);
+        contextPack = -1;
+        save();
+      }
+      break;
+    case "print":
+      return window.print();
+    case "timer":
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      } else {
+        until = Date.now() + remaining * 1000;
+        timer = setInterval(() => {
+          remaining = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+          clock();
+          if (!remaining) {
+            reset();
+            toast("Focus session complete. Mark your task done!");
+          }
+        }, 500);
+      }
+      break;
+    case "reset":
+      return reset();
+    default:
+      if (a.startsWith("date")) {
+        selectedDay = a.slice(4);
+        window.scrollTo(0, 0);
+      }
+  }
+  render();
+});
+boot().catch(
+  () =>
+    (app.textContent =
+      "Unable to open your workspace. Check Supabase configuration, storage permissions and network, then reload."),
+);

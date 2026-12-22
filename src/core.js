@@ -1,0 +1,117 @@
+export function video(raw) {
+  try {
+    const u = new URL(raw),
+      [, path, key] = u.pathname.split("/");
+    if (!["http:", "https:"].includes(u.protocol)) return;
+    let id =
+      u.hostname === "youtu.be"
+        ? path
+        : /^(www\.|m\.|music\.)?youtube\.com$/.test(u.hostname)
+          ? path === "watch"
+            ? u.searchParams.get("v")
+            : ["shorts", "live", "embed"].includes(path)
+              ? key
+              : null
+          : null;
+    if (/^[\w-]{11}$/.test(id || ""))
+      return "https://www.youtube.com/watch?v=" + id;
+  } catch {}
+}
+export function day(offset = 0, now = new Date()) {
+  const d = new Date(now);
+  d.setDate(d.getDate() + offset);
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, "0"),
+    String(d.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+export function plan({ subjects, weak, date, minutes }, start = day()) {
+  const days = Math.ceil((Date.parse(date) - Date.parse(start)) / 86400000);
+  const list = subjects
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  if (
+    !list.length ||
+    !Number.isInteger(days) ||
+    days < 1 ||
+    days > 366 ||
+    minutes < 15 ||
+    minutes > 720
+  )
+    throw Error(
+      "Enter subjects, 15–720 minutes and a future exam within a year.",
+    );
+  const tasks = [],
+    pool = weak.trim()
+      ? [
+          weak,
+          ...list.slice(0, Math.ceil(list.length / 2)),
+          weak,
+          ...list.slice(Math.ceil(list.length / 2)),
+        ]
+      : list;
+  let cursor = 0;
+  for (let i = 0; i < days; i++) {
+    const count = Math.min(4, Math.ceil(minutes / 30)),
+      base = Math.floor(minutes / count);
+    for (let j = 0; j < count; j++) {
+      const topic = pool[cursor % pool.length];
+      const action =
+        i === days - 1
+          ? "Final recall"
+          : i % 7 === 6
+            ? "Timed practice"
+            : j === 0 && i > 0 && count > 1
+              ? "Recall yesterday"
+              : (i + j) % 2
+                ? "Solve questions"
+                : "Review concepts";
+      if (action !== "Recall yesterday") cursor++;
+      tasks.push({
+        date: day(i, new Date(start + "T12:00:00")),
+        topic: action === "Recall yesterday" ? tasks.at(-1).topic : topic,
+        action,
+        minutes: base + (j < minutes % count ? 1 : 0),
+        done: false,
+      });
+    }
+  }
+  return tasks;
+}
+export function totals(tasks, date) {
+  return tasks
+    .filter((t) => t.date === date)
+    .reduce((s, t) => s + (t.done ? t.minutes : 0), 0);
+}
+export function streak(tasks) {
+  let n = 0,
+    i = totals(tasks, day()) ? 0 : -1;
+  while (totals(tasks, day(i--))) n++;
+  return n;
+}
+export function validPack(p) {
+  const strings = (v, keys) =>
+    keys.every((k) => typeof v?.[k] === "string" && v[k].trim());
+  return (
+    strings(p, ["title", "patterns", "coverage"]) &&
+    Array.isArray(p.sections) &&
+    p.sections.length > 0 &&
+    p.sections.every((v) =>
+      strings(v, ["topic", "source", "detail", "revision"]),
+    ) &&
+    Array.isArray(p.quiz) &&
+    p.quiz.length > 0 &&
+    p.quiz.every(
+      (q) =>
+        strings(q, ["question", "explanation"]) &&
+        Array.isArray(q.options) &&
+        q.options.length === 4 &&
+        q.options.every((x) => typeof x === "string" && x.trim()) &&
+        Number.isInteger(q.answer) &&
+        q.answer >= 0 &&
+        q.answer < 4,
+    )
+  );
+}

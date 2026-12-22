@@ -1,0 +1,123 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { day, video, plan, streak, validPack, totals } from "../src/core.js";
+import { initial } from "../src/sample.js";
+import handler, { parts } from "../api/study.js";
+import { PDFDocument } from "pdf-lib";
+test("normalizes supported YouTube links and strips tracking", () => {
+  for (const url of [
+    "youtu.be/abc12345678?t=4",
+    "m.youtube.com/watch?v=abc12345678",
+    "www.youtube.com/shorts/abc12345678",
+  ])
+    assert.equal(
+      video("https://" + url),
+      "https://www.youtube.com/watch?v=abc12345678",
+    );
+});
+test("rejects lookalikes and malformed video links", () => {
+  for (const url of [
+    "https://youtube.com.evil.com/watch?v=abc12345678",
+    "javascript:alert(1)",
+    "https://youtu.be/bad",
+  ])
+    assert.equal(video(url), undefined);
+});
+test("planner handles leap day, rotation, exact minutes and last-day revision", () => {
+  const tasks = plan(
+    { weak: "A", subjects: "B,C,D", minutes: 97, date: "2028-03-04" },
+    "2028-02-28",
+  );
+  assert.equal(tasks.length, 20);
+  assert.equal(
+    totals(
+      tasks.map((t) => ({ ...t, done: true })),
+      "2028-02-29",
+    ),
+    97,
+  );
+  assert.equal(new Set(tasks.map((t) => t.topic)).size, 4);
+  assert.equal(tasks.at(-1).action, "Final recall");
+});
+test("no empty subject or expired plan", () => {
+  const p = initial(true).profile;
+  assert.throws(() => plan({ ...p, date: day(-1) }));
+  assert.throws(() => plan({ ...p, subjects: " ," }));
+});
+test("streak survives until end of today", () => {
+  const t = initial(true).tasks;
+  assert.equal(streak(t), 7);
+  assert.equal(streak(t.filter((x) => x.date !== day())), 6);
+});
+test("malformed quiz and missing coverage rejected", () => {
+  const p = initial(true).packs[0];
+  assert.ok(validPack(p));
+  assert.ok(!validPack({ ...p, coverage: "" }));
+  p.quiz[0].answer = 4;
+  assert.ok(!validPack(p));
+});
+test("uses PDF inline input and refuses arbitrary payloads", async () => {
+  const d = await PDFDocument.create();
+  d.addPage();
+  const mode = "Paper analysis";
+  assert.ok(parts({ mode, pdf: await d.saveAsBase64() })[0].inlineData);
+  assert.throws(() => parts({ mode, pdf: "foo" }));
+  assert.throws(() => parts({ mode: "Tutor", message: "x".repeat(2501) }));
+});
+async function call(body, headers = {}, method = "POST") {
+  const res = {
+    setHeader() {},
+    status(n) {
+      this.code = n;
+      return this;
+    },
+    json(v) {
+      return [this.code || 200, v];
+    },
+  };
+  return handler({ method, body, headers }, res);
+}
+test("API refuses unsigned and non-POST requests", async () => {
+  assert.equal((await call({}))[0], 401);
+  assert.equal((await call({}, {}, "GET"))[0], 405);
+});
+test("mock verified session, quota, source and tutor boundaries", async (t) => {
+  Object.assign(process.env, {
+    VITE_SUPABASE_URL: "https://example.supabase.co",
+    VITE_SUPABASE_ANON_KEY: "mock",
+    GEMINI_API_KEY: "fake",
+  });
+  let credit = true,
+    verified = true,
+    finishReason = "STOP",
+    text = JSON.stringify(initial(true).packs[0]);
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (String(url).includes("auth/v1/user"))
+      return Response.json({
+        id: "test",
+        email_confirmed_at: verified ? "yes" : null,
+      });
+    if (String(url).includes("rpc/take_credit")) return Response.json(credit);
+    return Response.json({
+      candidates: [{ finishReason, content: { parts: [{ text }] } }],
+    });
+  });
+  const headers = { authorization: "Bearer mocked" },
+    run = () =>
+      call(
+        { mode: "Detailed notes", url: "https://youtu.be/abc12345678" },
+        headers,
+      );
+  assert.equal((await run())[0], 200);
+  text = "Tutor answer";
+  assert.deepEqual(
+    await call({ mode: "Tutor", message: "Explain this" }, headers),
+    [200, { text }],
+  );
+  finishReason = "MAX_TOKENS";
+  assert.equal((await run())[0], 422);
+  credit = false;
+  assert.equal((await run())[0], 429);
+  verified = false;
+  assert.equal((await run())[0], 401);
+});

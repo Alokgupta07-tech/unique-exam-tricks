@@ -1,0 +1,40 @@
+import os
+from playwright.sync_api import sync_playwright
+import json,fitz,time
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),args=[])
+ t=b.new_page(reduced_motion='reduce')
+ t.set_default_timeout(4500)
+ t.on('pageerror',lambda x:print(x))
+ click=lambda a:t.locator('[data-a="'+a+'"]').first.click()
+ t.goto('http://127.0.0.1:8765')
+ t.wait_for_selector('h1')
+ sample=t.evaluate("JSON.parse(localStorage.getItem('uet-demo-2'))")
+ if not sample:
+  t.locator('.task').first.click()
+  sample=t.evaluate("JSON.parse(localStorage.getItem('uet-demo-2'))")
+ calls=[]
+ def mock(r):
+  if '/api/study' in r.request.url:
+   req=r.request.post_data_json
+   calls.append(req['mode'])
+   r.fulfill(json={'text':'Check units first'} if req['mode']=='Tutor' else sample['packs'][0])
+  else:r.fulfill(json={'version':1,'data':sample})
+ t.route('**/api/study',mock)
+ t.route('https://example.supabase.co/**',mock)
+ t.evaluate("""s=>localStorage.setItem('sb-example-auth-token',JSON.stringify(s))""",dict(access_token='test',refresh_token='test',expires_at=int(time.time())+3600,user=dict(id='user',email='a@example.org')))
+ t.on('dialog',lambda d:d.accept())
+ t.reload()
+ t.locator('#url').fill('https://youtu.be/abc12345678');t.locator('#create button').click()
+ t.wait_for_selector('.document')
+ click('nav0');click('tool2')
+ pdf=fitz.open()
+ for i in range(13):pdf.new_page().insert_text((100,100),'Question '+str(i))
+ t.locator('#file').set_input_files(dict(name='test.pdf',mimeType='application/pdf',buffer=pdf.tobytes()))
+ t.locator('#create button').click()
+ t.wait_for_selector('.document')
+ assert '13–13' in t.locator('.document').inner_text()
+ click('ask');t.locator('#chat input').fill('Help');t.locator('#chat button').click()
+ t.get_by_text('Check units first',exact=False).wait_for()
+ assert calls==['Detailed notes','Paper analysis','Paper analysis','Tutor'],calls
+ print('Mock signed-in browser flows passed')

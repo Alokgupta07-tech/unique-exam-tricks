@@ -1,4 +1,4 @@
-// Opt-in integration check. Uses synthetic content and up to three Gemini calls.
+// Opt-in integration check. Uses synthetic content and up to four Gemini requests plus transient retries.
 // Run only in a trusted environment with the deployment variables configured.
 import handler from "../api/study.js";
 import { PDFDocument } from "pdf-lib";
@@ -109,6 +109,7 @@ let failures = 0;
 for (const body of [
   { mode: "Tutor", message: "What is 7 times 8? Return only the number." },
   { mode: "Paper analysis", pdf: await pdf.saveAsBase64() },
+  { mode: "Quick revision", pdf: await pdf.saveAsBase64() },
   {
     mode: "Detailed notes",
     url: "https://www.youtube.com/watch?v=WUvTyaaNkzM",

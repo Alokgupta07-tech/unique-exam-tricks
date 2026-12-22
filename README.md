@@ -39,7 +39,7 @@ Run `npm test`, `npm run test:db` and `npm run build`. The database check runs t
 Optional Chromium checks require Python with Playwright and PyMuPDF plus a Playwright Chromium install or CHROMIUM_PATH. Run each server in a separate terminal, stopping the first before the second.
 
 1. Serve the production demo with `python -m http.server 8765 -d dist`. Run `python checks/check.py` to check mobile through desktop widths, study flows and PDF text.
-2. For simulated signed-in flows, build a disposable output using `VITE_SUPABASE_URL=https://example.supabase.co VITE_SUPABASE_ANON_KEY=mock npm run build -- --outDir dist/mock` in a POSIX shell. Serve with `python -m http.server 8765 -d dist/mock` and run `python checks/auth.py`. Rebuild normally before hosting.
+2. For simulated signed-in flows, build a disposable output using `VITE_SUPABASE_URL=https://example.supabase.co VITE_SUPABASE_ANON_KEY=mock npm run build -- --outDir dist/mock` in a POSIX shell. Serve with `python -m http.server 8765 -d dist/mock` and run `python checks/auth.py` and `python checks/password.py`. Rebuild normally before hosting.
 
 ## Project map
 
@@ -48,3 +48,9 @@ Optional Chromium checks require Python with Playwright and PyMuPDF plus a Playw
 - src/sample.js holds the demo. src/art.js and src/style.css handle visuals.
 - api/study.js handles authentication, usage checks and Gemini requests.
 - schema.sql and vercel.json configure persistence and hosting.
+
+## Signing in
+
+Existing email-link users can choose **Set password** in the signed-in sidebar. On mobile, open the menu first. New users can create a password and verify their address using the confirmation email. Enable custom SMTP for public signups and recovery. Keep email confirmation enabled. For recovery, use **Forgot password? Email me a link**, sign in and set a new password. Google appears only when enabled by Supabase. Never store passwords in the study workspace.
+
+The optional `node checks/live.mjs` check requires production-like environment variables and makes real Gemini requests with sample data. It simulates the user and quota checks, so it does not test a student session.

@@ -171,10 +171,39 @@ async function boot() {
   render();
   if (user && !version) settings();
 }
-function signIn() {
+async function signIn() {
   modal(
-    `<h2>Sign in to study</h2><p>Save your own notes, create a plan and ask your AI tutor. Demo activity stays on this browser.</p>${db ? btn("google", '<strong class="g">G</strong>Continue with Google', "wide outline") + `<form id="email"><label>Email address<input required type="email" name="email" autocomplete="email" placeholder="you@example.com"></label><button class="primary wide">Email me a sign-in link</button></form>` : '<p class="notice">This preview runs in demo mode. Connect Supabase to enable email and Google sign-in.</p>'}${btn("close", "Explore demo", "wide")}`,
+    `<h2>Sign in to study</h2><p>Save your own notes, create a plan and ask your AI tutor. Demo activity stays on this browser.</p>${db ? `<form id="email"><label>Email address<input required type="email" name="email" autocomplete="email" placeholder="you@example.com"></label><button class="primary wide">Email me a sign-in link</button></form>` : '<p class="notice">This preview runs in demo mode. Connect Supabase to enable email and Google sign-in.</p>'}${btn("close", "Explore demo", "wide")}`,
   );
+  const form = dialog.querySelector("#email");
+  if (!db || !form) return;
+  // Email stays usable while the provider configuration loads.
+  try {
+    const response = await fetch(
+      new URL("/auth/v1/settings", env.VITE_SUPABASE_URL),
+      {
+        headers: { apikey: env.VITE_SUPABASE_ANON_KEY },
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (
+      response.ok &&
+      (await response.json()).external?.google === true &&
+      form.isConnected
+    ) {
+      form.insertAdjacentHTML(
+        "beforebegin",
+        btn(
+          "google",
+          '<strong class="g">G</strong>Continue with Google',
+          "wide outline",
+        ),
+      );
+    }
+  } catch {
+    // A settings outage should not prevent a magic-link request.
+  }
 }
 function settings() {
   const p = data.profile;
@@ -357,11 +386,9 @@ async function ai(body) {
     },
     body: JSON.stringify(body),
   });
-  const result = await r
-    .json()
-    .catch(() => ({
-      error: "AI endpoint unavailable. Check deployment and file size.",
-    }));
+  const result = await r.json().catch(() => ({
+    error: "AI endpoint unavailable. Check deployment and file size.",
+  }));
   if (!r.ok || result.error) throw Error(result.error || "Request failed.");
   return result;
 }

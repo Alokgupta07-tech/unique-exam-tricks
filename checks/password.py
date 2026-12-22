@@ -16,6 +16,8 @@ with sync_playwright() as playwright:
     def respond(route):
         path = urlparse(route.request.url).path.rsplit("/",1)[-1]
         calls.append(path)
+        if path in ("otp", "signup") and calls.count(path)==1:
+            return route.fulfill(status=500,json={"code":"unexpected_failure","message":"SMTP error sending confirmation email"})
         if path == "settings":
             return route.fulfill(json={"external":{"google":False}})
         if path == "token":
@@ -49,10 +51,16 @@ with sync_playwright() as playwright:
     assert "signup" not in calls
     field("confirm","synthetic test only")
     submit()
+    page.get_by_role("alert").filter(has_text="We couldn’t send your email.").wait_for()
+    assert not page.get_by_text("Check your inbox").is_visible()
+    submit()
     page.get_by_text("Check your inbox").wait_for()
     click("login")
     click("magic")
     field("email",account["email"])
+    submit()
+    page.get_by_role("alert").filter(has_text="We couldn’t send your email.").wait_for()
+    assert not page.get_by_text("Check your inbox").is_visible()
     submit()
     page.get_by_text("Check your inbox").wait_for()
     click("login")

@@ -104,28 +104,41 @@ export default async function handler(req, res) {
     if (!credit.data)
       return fail(429, "Daily AI limit reached. Try again tomorrow.");
     const chat = req.body.mode === "Tutor";
-    const r = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/" +
-        encodeURIComponent(model) +
-        ":generateContent",
-      {
-        method: "POST",
-        signal: AbortSignal.timeout(165000),
-        headers: {
-          "x-goog-api-key": secret,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: instruction }] },
-          contents: [{ role: "user", parts: input }],
-          generationConfig: {
-            maxOutputTokens: chat ? 4096 : 32000,
-            ...(chat ? {} : { responseJsonSchema: packSchema }),
-            responseMimeType: chat ? "text/plain" : "application/json",
+    const signal = AbortSignal.timeout(165000);
+    const request = () =>
+      fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/" +
+          encodeURIComponent(model) +
+          ":generateContent",
+        {
+          method: "POST",
+          signal,
+          headers: {
+            "x-goog-api-key": secret,
+            "Content-Type": "application/json",
           },
-        }),
-      },
-    );
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: instruction }] },
+            contents: [{ role: "user", parts: input }],
+            generationConfig: {
+              maxOutputTokens: chat ? 4096 : 32000,
+              ...(chat ? {} : { responseJsonSchema: packSchema }),
+              responseMimeType: chat ? "text/plain" : "application/json",
+            },
+          }),
+        },
+      );
+    let r = await request();
+    if (r.status === 503) {
+      await r.body?.cancel();
+      await new Promise((resolve) => setTimeout(resolve, 1800));
+      r = await request();
+    }
+    if (r.status === 429 || r.status === 503)
+      return fail(
+        r.status,
+        "Gemini is busy or at capacity. Please retry in a few minutes.",
+      );
     if (!r.ok)
       return fail(
         502,

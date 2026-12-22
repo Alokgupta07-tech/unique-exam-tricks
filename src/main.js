@@ -642,6 +642,13 @@ document.addEventListener("submit", async (e) => {
           if (!form.isConnected || !dialog.open) return;
           if (result.error) {
             const code = result.error.code;
+            if (
+              (mode === "signup" || mode === "magic") &&
+              result.error.status >= 500
+            )
+              throw Error(
+                "We couldn’t send your email. Please try again later. If you already verified your account, use your password to sign in.",
+              );
             if (code === "invalid_credentials")
               throw Error(
                 "Check your email and password. If you previously used a link, sign in by email to set your password.",
@@ -697,7 +704,7 @@ document.addEventListener("submit", async (e) => {
       dialog.querySelector(".err")?.remove();
       dialog.insertAdjacentHTML(
         "beforeend",
-        '<p class="err">' + esc(err.message) + "</p>",
+        '<p role="alert" class="err">' + esc(err.message) + "</p>",
       );
     } else toast(err.message);
   }

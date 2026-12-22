@@ -32,6 +32,19 @@ pdf
     "Physics practice: Force equals mass times acceleration. F = ma.\nQ1: Find the force on a 2 kg mass accelerating at 3 m/s squared.\nQ2: Explain the difference between mass and force.",
     { size: 12, x: 38, y: 700 },
   );
+const models = await fetch(
+  "https://generativelanguage.googleapis.com/v1beta/models",
+  { headers: { "x-goog-api-key": key } },
+);
+const catalog = await models.json();
+console.log(
+  "CHECK catalog",
+  models.status,
+  catalog.models
+    ?.filter((m) => /^models\/gemini-[0-9.]+-flash(-lite)?$/.test(m.name))
+    .map((m) => m.name)
+    .join(","),
+);
 const real = globalThis.fetch;
 // Simulate only the authenticated user and quota gate. All model calls are real.
 globalThis.fetch = async (target, opts) => {
@@ -52,6 +65,44 @@ globalThis.fetch = async (target, opts) => {
     r.status,
     payload.error?.status || payload.candidates?.[0]?.finishReason,
   );
+  if (payload.error) {
+    const msg = payload.error.message || "";
+    const reasons = [
+      "API key",
+      "not valid",
+      "expired",
+      "model",
+      "not found",
+      "not supported",
+      "location",
+      "billing",
+      "quota",
+      "limit",
+      "JSON",
+      "token",
+      "permission",
+      "disabled",
+      "unregistered",
+      "invalid",
+      "auth",
+      "access",
+      "video",
+      "YouTube",
+      "URL",
+      "format",
+      "responseMimeType",
+    ];
+    console.log(
+      "CHECK provider hints",
+      reasons
+        .filter((t) => msg.toLowerCase().includes(t.toLowerCase()))
+        .join(","),
+      payload.error.details
+        ?.map((x) => x.reason)
+        .filter((r) => /^[A-Z_]{3,60}$/.test(r))
+        .join(","),
+    );
+  }
   return r;
 };
 let failures = 0;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { day, video, plan, streak, validPack, totals } from "../src/core.js";
+import { day, video, plan, replan, streak, validPack, totals } from "../src/core.js";
 import { initial } from "../src/sample.js";
 import handler, { parts } from "../api/study.js";
 import { PDFDocument } from "pdf-lib";
@@ -120,4 +120,32 @@ test("mock verified session, quota, source and tutor boundaries", async (t) => {
   assert.equal((await run())[0], 429);
   verified = false;
   assert.equal((await run())[0], 401);
+});
+test("all subjects appear before a repeated weak topic, including on recall days", () => {
+  const p = {
+    subjects: "Physics, Mathematics, physics",
+    weak: "Newton’s laws",
+    date: "2027-01-20",
+    minutes: 90,
+  };
+  const rows = plan(p, "2027-01-01");
+  for (let i = 0; i < rows.length; i += 3)
+    assert.equal(new Set(rows.slice(i, i + 3).map((t) => t.topic)).size, 3);
+  const completed = { ...rows[1], done: true };
+  const revised = replan(p, [completed], "2027-01-01").filter(
+    (t) => t.date === "2027-01-01",
+  );
+  assert.equal(new Set(revised.map((t) => t.topic)).size, 3);
+  assert.equal(
+    revised.reduce((n, t) => n + t.minutes, 0),
+    90,
+  );
+  assert.equal(revised[0], completed);
+});
+test("single subject planning keeps every time slot", () => {
+  const tasks = plan(
+    { subjects: "Maths", weak: "maths", date: "2027-01-03", minutes: 120 },
+    "2027-01-01",
+  );
+  assert.equal(tasks.length, 8);
 });

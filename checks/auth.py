@@ -18,7 +18,7 @@ with sync_playwright() as p:
   if '/api/study' in r.request.url:
    req=r.request.post_data_json
    calls.append(req['mode'])
-   r.fulfill(json={'text':'Check units first'} if req['mode']=='Tutor' else sample['packs'][0])
+   r.fulfill(json={'text':'**Check units first** $x^2$'} if req['mode']=='Tutor' else sample['packs'][0])
   else:r.fulfill(json={'version':1,'data':sample})
  t.route('**/api/study',mock)
  t.route('https://example.supabase.co/**',mock)
@@ -36,6 +36,7 @@ with sync_playwright() as p:
  assert '13–13' in t.locator('.document').inner_text()
  click('ask');t.locator('#chat input').fill('Help');t.locator('#chat button').click()
  t.get_by_text('Check units first',exact=False).wait_for()
+ t.locator('#chatlog .tutor .katex').first.wait_for()
  assert calls==['Detailed notes','Paper analysis','Paper analysis','Tutor'],calls
  t.wait_for_load_state("networkidle")
  t.unroute_all(behavior="wait")

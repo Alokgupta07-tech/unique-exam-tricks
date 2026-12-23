@@ -43,21 +43,20 @@ export function plan({ subjects, weak, date, minutes }, start = day()) {
     throw Error(
       "Enter subjects, 15–720 minutes and a future exam within a year.",
     );
-  const tasks = [],
-    pool = weak.trim()
-      ? [
-          weak,
-          ...list.slice(0, Math.ceil(list.length / 2)),
-          weak,
-          ...list.slice(Math.ceil(list.length / 2)),
-        ]
-      : list;
+  const tasks = [];
+  const unique = new Map();
+  for (const item of [weak.trim(), ...list])
+    if (item && !unique.has(item.toLowerCase()))
+      unique.set(item.toLowerCase(), item);
+  const pool = [...unique.values()];
+  if (weak.trim() && pool.length > 1)
+    pool.splice(Math.ceil(pool.length / 2), 0, weak.trim());
   let cursor = 0;
   for (let i = 0; i < days; i++) {
     const count = Math.min(4, Math.ceil(minutes / 30)),
       base = Math.floor(minutes / count);
+    const seen = new Set();
     for (let j = 0; j < count; j++) {
-      const topic = pool[cursor % pool.length];
       const action =
         i === days - 1
           ? "Final recall"
@@ -68,10 +67,17 @@ export function plan({ subjects, weak, date, minutes }, start = day()) {
               : (i + j) % 2
                 ? "Solve questions"
                 : "Review concepts";
-      if (action !== "Recall yesterday") cursor++;
+      if (seen.size === unique.size) seen.clear();
+      let topic;
+      if (action === "Recall yesterday") topic = tasks.at(-1).topic;
+      else {
+        while (seen.has(pool[cursor % pool.length])) cursor++;
+        topic = pool[cursor++ % pool.length];
+      }
+      seen.add(topic);
       tasks.push({
         date: day(i, new Date(start + "T12:00:00")),
-        topic: action === "Recall yesterday" ? tasks.at(-1).topic : topic,
+        topic,
         action,
         minutes: base + (j < minutes % count ? 1 : 0),
         done: false,
@@ -79,6 +85,25 @@ export function plan({ subjects, weak, date, minutes }, start = day()) {
     }
   }
   return tasks;
+}
+export function replan(profile, previous, today = day()) {
+  const fresh = plan(profile, today);
+  const completed = previous.filter((t) => t.done && t.date === today);
+  let credit = totals(completed, today);
+  // Deduct completed subjects first so an edit does not repeat them.
+  const matches = (t) =>
+    completed.some((c) => c.topic.toLowerCase() === t.topic.toLowerCase());
+  const current = fresh
+    .filter((t) => t.date === today)
+    .sort((a, b) => Number(matches(b)) - Number(matches(a)));
+  for (const session of current) {
+    const used = Math.min(credit, session.minutes);
+    credit -= used;
+    session.minutes -= used;
+  }
+  return previous
+    .filter((t) => t.done || t.date < today)
+    .concat(fresh.filter((t) => t.minutes > 0));
 }
 export function totals(tasks, date) {
   return tasks

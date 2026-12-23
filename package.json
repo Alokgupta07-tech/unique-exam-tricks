@@ -12,6 +12,7 @@
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@supabase/supabase-js": "^2.121.0",
+    "katex": "^0.19.1",
     "lucide": "^1.95.0",
     "pdf-lib": "^1.17.1",
     "three": "^0.188.0",

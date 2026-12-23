@@ -43,7 +43,7 @@ import {
   FileQuestionMark,
   Video,
 } from "lucide";
-import { day, plan, totals, streak, video } from "./core.js";
+import { day, replan, totals, streak, video } from "./core.js";
 import { initial } from "./sample.js";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
@@ -268,6 +268,7 @@ const shortDate = (d) =>
     day: "numeric",
     month: "short",
   });
+const plural = (n, label) => n + " " + label + (n === 1 ? "" : "s");
 function render() {
   const p = data.profile;
   app.innerHTML = `<aside><div class="brand"><span>${icon(GraduationCap, 27)}</span>Unique Exam<br>Tricks</div>
@@ -277,12 +278,23 @@ function render() {
  <div class="spacer"></div><section class="focus"><b>${icon(Timer)} Focus timer</b><strong id="time"></strong><div>${btn("timer", icon(timer ? Pause : Play, 16) + (timer ? "Pause" : "Start"), "primary")}${btn("reset", icon(RotateCcw, 16) + " Reset")}</div></section>
  ${btn("settings", icon(Settings2) + "Study preferences")}${user ? btn("password", icon(KeyRound) + "Set password") + btn("logout", icon(LogOut) + "Sign out") : ""}</aside>
  <main><header>${btn("menu", icon(Menu), "menu")}<b>${page === 5 ? "Study pack" : nav[page]}</b><div class="spacer"></div><span class="date">${icon(CalendarDays, 17)}${new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>
- <span class="streak">${icon(Flame, 17)}${streak(data.tasks)} days</span>${user ? btn("settings", esc(p.name[0]), "avatar") : btn("login", "Sign in", "primary")}</header>
+ <span class="streak">${icon(Flame, 17)}${plural(streak(data.tasks), "day")}</span>${user ? btn("settings", esc(p.name[0]), "avatar") : btn("login", "Sign in", "primary")}</header>
  <div class="content"><p id="sync" class="notice" ${conflict ? "" : "hidden"}>Changes could not sync. Save any notes as PDF before reloading to check for another edit.</p>
  ${busy ? '<p class="notice" role="status">' + esc(busy) + "</p>" : ""}
  ${[home, library, planner, progress, tutor, reader][page]()}</div></main>`;
   clock();
   import("./art.js").then((m) => m.mount($("#art"))).catch(() => {});
+  const readable = $(".document, #chatlog");
+  if (readable && /[\\$]/.test(readable.textContent)) {
+    import("./math.js")
+      .then(({ typeset }) => {
+        if (!readable.isConnected) return;
+        typeset(readable);
+        if (readable.id === "chatlog")
+          readable.scrollTop = readable.scrollHeight;
+      })
+      .catch(() => {}); // The original text stays readable if the chunk cannot load.
+  }
   if ($("#chatlog")) $("#chatlog").scrollTop = $("#chatlog").scrollHeight;
 }
 function home() {
@@ -343,7 +355,7 @@ function planner() {
  ).join("")}</section>`;
 }
 function progress() {
-  return `<h1>Progress</h1><p>${streak(data.tasks)} day streak · ${data.tasks.filter((t) => t.done).length} sessions complete</p><section class="panel"><h2>Last seven days</h2>${chart()}</section><section class="panel"><h2>Practice results</h2>${data.scores.map((s) => `<p>${shortDate(s.date)} · ${esc(s.title)} · ${s.score}/${s.total}<br>${esc(s.missed.join(" • "))}</p>`).join("") || "<p>Finish a test to track scores and questions to revisit.</p>"}</section>`;
+  return `<h1>Progress</h1><p>${streak(data.tasks)} day streak · ${plural(data.tasks.filter((t) => t.done).length, "session")} complete</p><section class="panel"><h2>Last seven days</h2>${chart()}</section><section class="panel"><h2>Practice results</h2>${data.scores.map((s) => `<p>${shortDate(s.date)} · ${esc(s.title)} · ${s.score}/${s.total}<br>${esc(s.missed.join(" • "))}</p>`).join("") || "<p>Finish a test to track scores and questions to revisit.</p>"}</section>`;
 }
 function packs(limit) {
   return (
@@ -379,6 +391,11 @@ function pick(i) {
         .join(""),
   );
 }
+function formatted(value) {
+  return esc(value)
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/^#{1,5} (.+)$/gm, "<strong>$1</strong>");
+}
 function reader() {
   const p = data.packs[pack];
   const tabs = [
@@ -388,21 +405,21 @@ function reader() {
     "Flashcards",
     "Practice test",
   ];
-  return `<div class="row"><h1>${esc(p.title)}</h1>${btn("print", icon(Printer) + " Save PDF", "outline")}</div>
+  return `<div class="row"><h1>${formatted(p.title)}</h1>${btn("print", icon(Printer) + " Save PDF", "outline")}</div>
  <div class="tools">${tabs.map((s, i) => btn("tab" + i, s, i === tab ? "active" : "")).join("")}${btn("ask", "Ask tutor", "primary")}</div>
- <section class="panel document"><h2>${tabs[tab]}</h2><p class="notice">${esc(p.coverage)}\nCheck references against your source. AI can miss topics or make mistakes. Exam priorities are estimates.</p>
- ${tab < 2 ? p.sections.map((s) => `<article><small>${esc(s.source)}</small><h3>${esc(s.topic)}</h3><p>${esc(tab ? s.revision : s.detail)}</p></article>`).join("") : tab === 2 ? "<p>" + esc(p.patterns) + "</p>" : tab === 3 ? `<p>Card ${q + 1} of ${p.sections.length}</p><details><summary>${esc(p.sections[q].topic)} · Reveal</summary><p>${esc(p.sections[q].revision)}</p></details>${btn("next", "Next card", "primary")}` : quiz(p.quiz)}</section>`;
+ <section class="panel document"><h2>${tabs[tab]}</h2><p class="notice">${formatted(p.coverage)}\nCheck references against your source. AI can miss topics or make mistakes. Exam priorities are estimates.</p>
+ ${tab < 2 ? p.sections.map((s) => `<article><small>${formatted(s.source)}</small><h3>${formatted(s.topic)}</h3><p>${formatted(tab ? s.revision : s.detail)}</p></article>`).join("") : tab === 2 ? "<p>" + formatted(p.patterns) + "</p>" : tab === 3 ? `<p>Card ${q + 1} of ${p.sections.length}</p><details><summary>${formatted(p.sections[q].topic)} · Reveal</summary><p>${formatted(p.sections[q].revision)}</p></details>${btn("next", "Next card", "primary")}` : quiz(p.quiz)}</section>`;
 }
 function quiz(list) {
   if (q === list.length)
-    return `<h3>Score · ${answers.filter((a, i) => a === list[i].answer).length}/${list.length}</h3>${btn("tab4", "Try again", "primary")}${list.map((v, i) => `<article>${esc(v.question)}<p>Your answer · ${esc(v.options[answers[i]])}\nCorrect · ${esc(v.options[v.answer])}\n${esc(v.explanation)}</p></article>`).join("")}`;
+    return `<h3>Score · ${answers.filter((a, i) => a === list[i].answer).length}/${list.length}</h3>${btn("tab4", "Try again", "primary")}${list.map((v, i) => `<article>${formatted(v.question)}<p>Your answer · ${formatted(v.options[answers[i]])}\nCorrect · ${formatted(v.options[v.answer])}\n${formatted(v.explanation)}</p></article>`).join("")}`;
   const v = list[q];
-  return `<p>Question ${q + 1} of ${list.length}</p><h3>${esc(v.question)}</h3>${v.options.map((o, i) => btn("answer" + i, esc(o), "task")).join("")}`;
+  return `<p>Question ${q + 1} of ${list.length}</p><h3>${formatted(v.question)}</h3>${v.options.map((o, i) => btn("answer" + i, formatted(o), "task")).join("")}`;
 }
 function tutor() {
   return `<h1>AI tutor</h1><p>Ask about your exam, a tricky topic or your recent mistakes.</p><section class="panel">
  <select id="context" aria-label="Tutor reference"><option value="-1">Study plan only</option>${data.packs.map((p, i) => `<option value="${i}" ${contextPack === i ? "selected" : ""}>${esc(p.title)}</option>`).join("")}</select>
- <div id="chatlog">${data.history.map((m) => `<p class="${m.role}"><b>${m.role === "student" ? "You" : "Tutor"}</b>\n${esc(m.text)}</p>`).join("") || "<p>Try asking “What should I revise today?”</p>"}</div>
+ <div id="chatlog">${data.history.map((m) => `<p class="${m.role === "student" ? "student" : "tutor"}"><b>${m.role === "student" ? "You" : "Tutor"}</b>\n${m.role === "tutor" ? formatted(m.text) : esc(m.text)}</p>`).join("") || "<p>Try asking “What should I revise today?”</p>"}</div>
  <form id="chat"><input name="message" aria-label="Question" placeholder="Ask your tutor…" maxlength="2500" required><button class="primary" ${busy ? "disabled" : ""}>${icon(Send)} Send</button></form>${btn("clear", "Clear chat", "link")}<small>AI uses your study profile, recent chat, results and selected notes. Verify important answers.</small></section>`;
 }
 function go(i) {
@@ -604,16 +621,7 @@ document.addEventListener("submit", async (e) => {
         if (!params.name || !params.exam || !params.language)
           throw Error("Complete your profile.");
         params.minutes = Number(params.minutes);
-        const fresh = plan(params);
-        let credit = totals(data.tasks, day());
-        for (const t of fresh.filter((t) => t.date === day())) {
-          const used = Math.min(credit, t.minutes);
-          credit -= used;
-          t.minutes -= used;
-        }
-        data.tasks = data.tasks
-          .filter((t) => t.done || t.date < day())
-          .concat(fresh.filter((t) => t.minutes > 0));
+        data.tasks = replan(params, data.tasks);
         data.profile = params;
         save();
         selectedDay = day();

@@ -48,8 +48,10 @@ function breaks(sheet) {
   spans.sort((a, b) => b[0] - a[0]);
   const edges = [0];
   for (let start = 0; start < total;) {
-    // A4 leaves room for up to 965px above the footer on the last page.
-    let end = total - start <= 965 ? total : start + height;
+    // If only the disclaimer would spill, fit the final block at >= 95% scale.
+    const onlyNote =
+      note && note.getBoundingClientRect().top - top <= start + height + 1;
+    let end = total - start <= (onlyNote ? 1015 : 965) ? total : start + height;
     if (end < total)
       for (const [a, b] of spans) {
         if (a > start && a < end && b > end && end - a < height / 2) end = a;
@@ -95,8 +97,14 @@ export async function download(sheet, title, onProgress) {
       const image = await pdf.embedJpg(await blob.arrayBuffer());
       await image.embed();
       const page = pdf.addPage([595.28, 841.89]);
-      const h = (height * 540) / 680;
-      page.drawImage(image, { x: 28, y: 810 - h, width: 540, height: h });
+      const width = 540 * Math.min(1, 965 / height);
+      const h = (height * width) / 680;
+      page.drawImage(image, {
+        x: 28 + (540 - width) / 2,
+        y: 810 - h,
+        width,
+        height: h,
+      });
       page.drawText("UNIQUE EXAM TRICKS", { x: 32, y: 20, size: 8 });
       page.drawText(i + " / " + (edges.length - 1), { x: 522, y: 20, size: 9 });
     }

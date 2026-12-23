@@ -1,3 +1,4 @@
+import { questionTags, missingQuestions, mergeLecture } from "./core.js";
 import "@fontsource-variable/plus-jakarta-sans/index.css";
 import "@fontsource-variable/noto-sans-devanagari/index.css";
 import "./style.css";
@@ -666,13 +667,15 @@ async function extractPages(input) {
         .map((item) => (item.str || "") + (item.hasEOL ? "\n" : " "))
         .join("")
         .trim();
-      pages.push(
-        text.length >= 80 &&
-          !text.includes("�") &&
+      pages.push({
+        tags: questionTags(text, i),
+        transcript:
+          text.length >= 80 &&
+          !/[�\uE000-\uF8FF]/.test(text) &&
           !(await page.getOperatorList()).fnArray.some((op) => drawing.has(op))
-          ? "Page " + i + "\n" + text
-          : null,
-      );
+            ? "Page " + i + "\n" + text
+            : null,
+      });
       page.cleanup();
     }
     return pages;
@@ -717,6 +720,16 @@ async function generate() {
       for (let start = 0; start < n;) {
         let end = Math.min(start + 12, n),
           encoded;
+        // Bound dense papers by questions as well as bytes.
+        let count = 0;
+        for (let page = start; page < end; page++) {
+          const add = extracted[page]?.tags.length || 0;
+          if (count && count + add > 9) {
+            end = page;
+            break;
+          }
+          count += add;
+        }
         do {
           const part = await PDFDocument.create();
           const pages = await part.copyPages(
@@ -732,10 +745,13 @@ async function generate() {
         busy = "Reading pages " + (start + 1) + "–" + end + " of " + n + "…";
         render();
         const label = "Pages " + (start + 1) + "–" + end;
-        const pages = extracted.slice(start, end);
+        const batch = extracted.slice(start, end);
+        const tags = batch.flatMap((p) => p.tags);
+        const pages = batch.map((p) => p.transcript);
         const transcript = pages.join("\n\n");
         const item = await ai({
           mode: modes[focus],
+          tags,
           ...(pages.length === end - start &&
           pages.every(Boolean) &&
           transcript.length <= 60000
@@ -752,12 +768,28 @@ async function generate() {
               "Use original page numbering. Compare patterns with previous batches if present.",
           },
         });
+        const missing = missingQuestions(tags, item.sections);
+        if (missing.length)
+          throw Error(
+            "Missing question notes: " +
+              missing.join(", ") +
+              ". Retry these pages.",
+          );
+        const audit = tags.length
+          ? isHindi(context.language)
+            ? tags.length + " प्रश्नों के संदर्भ मिले"
+            : tags.length + " numbered questions matched"
+          : isHindi(context.language)
+            ? "प्रश्न संख्या की स्वतः जाँच उपलब्ध नहीं"
+            : "Question numbering not automatically verified";
         entries.push({
           ...item,
           coverage:
             (isHindi(context.language)
               ? label.replace("Pages", "पृष्ठ")
               : label) +
+            " · " +
+            audit +
             " · " +
             item.coverage,
           patterns:
@@ -776,7 +808,36 @@ async function generate() {
         sections: entries.flatMap((x) => x.sections),
         quiz: entries.flatMap((x) => x.quiz),
       };
-    } else result = await ai({ mode: modes[focus], url, context });
+    } else {
+      result = await ai({ mode: modes[focus], url, context });
+      busy = isHindi(context.language)
+        ? "छूटे हुए विषय और उदाहरण जाँचे जा रहे हैं…"
+        : "Checking the lecture for missed topics and examples…";
+      render();
+      try {
+        const review = await ai({
+          mode: "Lecture review",
+          url,
+          context: {
+            language: context.language,
+            focus: modes[focus],
+            outline: result.sections
+              .map((s) => [s.source, s.topic, s.detail.slice(0, 450)])
+              .map((x) => x.join(" • "))
+              .join("\n")
+              .slice(0, 42000),
+          },
+        });
+        result = mergeLecture(result, review);
+      } catch {
+        result.coverage =
+          (isHindi(context.language)
+            ? "दूसरी जाँच पूरी नहीं हुई। मूल वीडियो से मिलान करें।"
+            : "Second review unavailable. Verify the notes against the video.") +
+          "\n" +
+          result.coverage;
+      }
+    }
     result.date = day();
     result.language = context.language;
     data.packs.unshift(result);

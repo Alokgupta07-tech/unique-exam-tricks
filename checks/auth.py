@@ -19,7 +19,11 @@ with sync_playwright() as p:
    req=r.request.post_data_json
    assert req['context']['language']=='Hindi'
    calls.append(req['mode'])
+   if req['mode']=='Lecture review':return r.fulfill(json={'audit':'Checked timeline','sections':[]})
    if req['mode']=='Paper analysis':assert 'Physics practice paper 2' in req.get('transcript',''),req.keys()
+   if req.get('tags'):
+    base=sample['packs'][0]
+    return r.fulfill(json={**base,'sections':[{**base['sections'][0],'source':tag} for tag in req['tags']]})
    r.fulfill(json={'text':'**Check units first** $x^2$'} if req['mode']=='Tutor' else sample['packs'][0])
   else:r.fulfill(json={'version':1,'data':sample})
  t.route('**/api/study',mock)
@@ -32,15 +36,16 @@ with sync_playwright() as p:
  t.wait_for_selector('.document')
  click('nav0');click('tool2')
  pdf=fitz.open()
- for i in range(13):pdf.new_page().insert_text((100,100),'Physics practice paper 2 - Newton laws: F = ma. Find force for acceleration 3 and mass 2. Question '+str(i))
+ for i in range(13):pdf.new_page().insert_text((100,100),'Physics practice paper 2 - Newton laws: F = ma. Find force for acceleration 3 and mass 2. Question '+str(i+1))
  t.locator('#file').set_input_files(dict(name='test.pdf',mimeType='application/pdf',buffer=pdf.tobytes()))
  t.locator('#create button').click()
  t.wait_for_selector('.document')
- assert '13–13' in t.locator('.document').inner_text()
+ assert '10–13' in t.locator('.document').inner_text()
+ click('tab0');assert t.locator('.document article').count()==13
  click('ask');t.locator('#chat input').fill('Help');t.locator('#chat button').click()
  t.get_by_text('Check units first',exact=False).wait_for()
  t.locator('#chatlog .tutor .katex').first.wait_for()
- assert calls==['Detailed notes','Paper analysis','Paper analysis','Tutor'],calls
+ assert calls==['Detailed notes','Lecture review','Paper analysis','Paper analysis','Tutor'],calls
  t.wait_for_load_state("networkidle")
  t.unroute_all(behavior="wait")
  b.close()

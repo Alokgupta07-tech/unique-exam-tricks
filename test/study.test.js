@@ -200,3 +200,54 @@ test("review queue prioritises overdue topics across packs, then unseen topics",
   assert.equal(reviewQueue(packs, s.review.due).count, 1);
   assert.equal(reviewQueue([]).next, null);
 });
+
+import {
+  questionTags,
+  missingQuestions,
+  mergeLecture,
+  timeStart,
+} from "../src/core.js";
+test("numbered questions cannot be satisfied by a group or a different page", () => {
+  const tags = questionTags("Q.1 diagram Q.2 (a) Q.2 (b) 3.14", 4);
+  assert.deepEqual(tags, ["P4 Q1", "P4 Q2"]);
+  const section = { ...initial(true).packs[0].sections[0], source: "P4 Q1" };
+  assert.deepEqual(
+    missingQuestions(tags, [section, { ...section, source: "P3 Q2" }]),
+    ["P4 Q2"],
+  );
+  assert.deepEqual(
+    missingQuestions(tags, [{ ...section, source: "P4 Q1–Q2" }]),
+    tags,
+  );
+  assert.throws(() =>
+    parts({
+      mode: "Paper analysis",
+      transcript: "Page 1\nSample",
+      tags: ["wrong"],
+    }),
+  );
+});
+test("lecture supplements are inserted chronologically without losing the original", () => {
+  const pack = initial(true).packs[0];
+  pack.sections[0].source = "00:00–01:00";
+  pack.sections[1].source = "1:04:01";
+  const extra = {
+    ...pack.sections[0],
+    source: "04:10",
+    topic: "Controlled variables",
+  };
+  const result = mergeLecture(pack, {
+    audit: "Reviewed",
+    sections: [extra, extra],
+  });
+  assert.equal(result.sections[1].topic, extra.topic);
+  assert.equal(result.sections.length, 3);
+  assert.equal(timeStart("1:04:01"), 3841);
+  assert.throws(() =>
+    parts({
+      mode: "Lecture review",
+      url: "https://example.org",
+      context: { outline: "outline" },
+    }),
+  );
+});

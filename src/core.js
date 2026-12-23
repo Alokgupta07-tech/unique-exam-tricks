@@ -174,3 +174,56 @@ export function reviewQueue(packs, today = day()) {
   );
   return { count, next, reviewed, total, scheduled };
 }
+
+// Explicit question markers only. A bare number may be a formula or page number.
+export function questionTags(text, page) {
+  const labels = new Set();
+  for (const match of text.matchAll(
+    /(?:^|\s)(?:Q(?:uestion)?|प्रश्न)\s*[.:-]?\s*([1-9]\d{0,2})(?=\s|[.:(\)]|$)/giu,
+  )) {
+    labels.add("P" + page + " Q" + match[1]);
+  }
+  return [...labels];
+}
+export function missingQuestions(tags, sections) {
+  const refs = new Set(
+    sections
+      .filter(
+        (s) => s.detail.trim().length >= 80 && s.revision.trim().length >= 10,
+      )
+      .map((s) => s.source.trim().toUpperCase().replace(/\s+/g, " ")),
+  );
+  return tags.filter((tag) => !refs.has(tag));
+}
+export function timeStart(source) {
+  const t = source.match(/\b(?:(\d+):)?(\d{1,3}):([0-5]\d)\b/);
+  return t
+    ? Number(t[1] || 0) * 3600 + Number(t[2]) * 60 + Number(t[3])
+    : Infinity;
+}
+export function mergeLecture(pack, review) {
+  if (
+    !review?.audit?.trim?.() ||
+    !Array.isArray(review.sections) ||
+    !review.sections.every(
+      (s) =>
+        s &&
+        ["source", "topic", "detail", "revision"].every(
+          (k) => typeof s[k] === "string" && s[k].trim(),
+        ) &&
+        Number.isFinite(timeStart(s.source)),
+    )
+  )
+    throw Error("Invalid lecture review");
+  const seen = new Set(pack.sections.map((s) => s.source + s.topic));
+  const sections = [...pack.sections];
+  for (const s of review.sections) {
+    const key = s.source + s.topic;
+    if (!seen.has(key)) {
+      sections.push(s);
+      seen.add(key);
+    }
+  }
+  sections.sort((a, b) => timeStart(a.source) - timeStart(b.source));
+  return { ...pack, sections, coverage: pack.coverage + "\n" + review.audit };
+}

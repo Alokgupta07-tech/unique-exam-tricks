@@ -1,5 +1,10 @@
 import { checkpoint } from "./checkpoint.js";
-import { questionTags, missingQuestions, mergeLecture } from "./core.js";
+import {
+  retryPdfStep,
+  questionTags,
+  missingQuestions,
+  mergeLecture,
+} from "./core.js";
 import "@fontsource-variable/plus-jakarta-sans/index.css";
 import "@fontsource-variable/noto-sans-devanagari/index.css";
 import "./style.css";
@@ -654,8 +659,40 @@ async function ai(body) {
   const result = await r.json().catch(() => ({
     error: "AI endpoint unavailable. Check deployment and file size.",
   }));
-  if (!r.ok || result.error) throw Error(result.error || "Request failed.");
+  if (!r.ok || result.error) {
+    const error = Error(result.error || "Request failed.");
+    error.transient =
+      r.status === 503 ||
+      r.status === 504 ||
+      (r.status === 429 && result.retrySeconds > 0);
+    error.retrySeconds = result.retrySeconds;
+    throw error;
+  }
   return result;
+}
+function pdfAi(body) {
+  const status = busy;
+  const owner = user.id;
+  return retryPdfStep(
+    async () => {
+      if (user?.id !== owner) throw Error("Sign in again.");
+      if (busy !== status) {
+        busy = status;
+        render();
+      }
+      return ai(body);
+    },
+    (seconds) => {
+      busy =
+        body.context.label +
+        (isHindi(body.context.language)
+          ? " · Gemini व्यस्त है। " + seconds + " सेकंड में फिर कोशिश होगी…"
+          : " · Gemini is busy. Retrying automatically in " +
+            seconds +
+            " seconds…");
+      render();
+    },
+  );
 }
 // Keep original PDF batches for scans, diagrams, and non-text drawing operations.
 async function pdfReader(input) {
@@ -804,7 +841,7 @@ async function reviewBatch(batch, sections, language) {
   const draft = sections
     .map((s) => s.source + " · " + s.topic + " — " + s.detail)
     .join("\n");
-  const review = await ai({
+  const review = await pdfAi({
     mode: "PDF review",
     ...source,
     draft,
@@ -877,7 +914,7 @@ async function generate() {
           progress.pending?.label === label ? progress.pending.item : null;
         const item =
           draft ||
-          (await ai({
+          (await pdfAi({
             mode: modes[focus],
             tags,
             ...batch.source,

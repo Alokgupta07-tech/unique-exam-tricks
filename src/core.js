@@ -227,3 +227,21 @@ export function mergeLecture(pack, review) {
   sections.sort((a, b) => timeStart(a.source) - timeStart(b.source));
   return { ...pack, sections, coverage: pack.coverage + "\n" + review.audit };
 }
+
+// Wait outside the serverless function. Never replay completed PDF batches.
+export async function retryPdfStep(
+  run,
+  notify,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+) {
+  for (let i = 0; ; i++) {
+    try {
+      return await run();
+    } catch (error) {
+      const seconds = Math.max(error.retrySeconds || 0, 15 * 2 ** i);
+      if (!error.transient || i >= 3 || seconds > 120) throw error;
+      notify(seconds);
+      await sleep(seconds * 1000);
+    }
+  }
+}

@@ -171,7 +171,9 @@ export default async function handler(req, res) {
       return fail(401, "Please sign in with a verified email.");
     // Observability only. A counter outage must not interrupt a study session.
     try {
-      const meter = await db.rpc("take_credit").abortSignal(AbortSignal.timeout(3000));
+      const meter = await db
+        .rpc("take_credit")
+        .abortSignal(AbortSignal.timeout(3000));
       if (meter.error) console.warn("AI usage counter unavailable");
     } catch {
       console.warn("AI usage counter unavailable");
@@ -230,6 +232,15 @@ export default async function handler(req, res) {
       );
       if (r.status === 429 || r.status === 503) {
         const delay = retrySeconds(r);
+        const reason =
+          r.status === 429
+            ? (await r.json().catch(() => null))?.error?.message || ""
+            : "";
+        if (delay && !/per.?day|daily|limit: 0\b|billing/i.test(reason))
+          return res.status(r.status).json({
+            retrySeconds: delay,
+            error: "Gemini is busy. Try again in " + delay + " seconds.",
+          });
         return fail(
           r.status,
           r.status === 429

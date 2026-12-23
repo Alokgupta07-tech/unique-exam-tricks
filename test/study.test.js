@@ -106,7 +106,8 @@ test("mock verified session, uncapped metering, source and tutor boundaries", as
         id: "test",
         email_confirmed_at: verified ? "yes" : null,
       });
-    if (String(url).includes("rpc/take_credit")) return Response.json(++count <= 40);
+    if (String(url).includes("rpc/take_credit"))
+      return Response.json(++count <= 40);
     attempts++;
     if (attempts === 2)
       return Response.json({ candidates: [{ finishReason: "MAX_TOKENS" }] });
@@ -321,4 +322,41 @@ test("Automatic PDF review accepts large drafts and numbered transcripts", () =>
   assert.throws(() => parts({ ...input, draft: " " }));
   assert.throws(() => parts({ ...input, transcript: "bad" }));
   assert.throws(() => parts({ ...input, pdf: "JVBERi0xLjQ=" }));
+});
+import { retryPdfStep } from "../src/core.js";
+test("PDF recovery replays only the failed step, honors delays and stops on quota", async () => {
+  const waits = [];
+  let calls = 0;
+  const run = async () => {
+    if (++calls <= 2)
+      throw Object.assign(Error(), { transient: true, retrySeconds: 20 });
+    return "checked";
+  };
+  assert.equal(
+    await retryPdfStep(
+      run,
+      () => {},
+      (ms) => waits.push(ms),
+    ),
+    "checked",
+  );
+  assert.deepEqual(waits, [20000, 30000]);
+  for (const [error, expected] of [
+    [new Error("quota"), 1],
+    [{ transient: true }, 4],
+    [{ transient: true, retrySeconds: 150 }, 1],
+  ]) {
+    let count = 0;
+    await assert.rejects(
+      retryPdfStep(
+        async () => {
+          count++;
+          throw error;
+        },
+        () => {},
+        () => {},
+      ),
+    );
+    assert.equal(count, expected);
+  }
 });

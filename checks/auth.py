@@ -27,6 +27,7 @@ with sync_playwright() as p:
     doc=fitz.open(stream=base64.b64decode(req["pdf"]),filetype="pdf")
     assert len(req["pdf"]) <= 3500000 and len(doc) == 1
     scans.append((req["context"]["label"],req["mode"]))
+    if len(scans)==2:return r.fulfill(status=503,json={"error":"Gemini busy"})
     if req["mode"]=="PDF review":
      assert req["draft"]
      return r.fulfill(json={"audit":"Scan checked","sections":[]})
@@ -35,7 +36,7 @@ with sync_playwright() as p:
     label=req['context']['label']
     reviews.append(label)
     assert req.get('transcript','').startswith("Page ") and "P" in req["draft"]
-    if len(reviews)==2:return r.fulfill(status=503,json={"error":"Review unavailable."})
+    if len(reviews)==2:return r.fulfill(status=422,json={"error":"Review unavailable."})
     if label!='Pages 118–125':return r.fulfill(json={'audit':'Checked original pages','sections':[]})
     assert 'P125' in req['draft']
     return r.fulfill(json={'audit':'Checked original pages','sections':[{**sample["packs"][0]["sections"][0],"topic":"Bonus topic","detail":"Extended worked example","revision":"Important worked step"}]})
@@ -95,8 +96,10 @@ with sync_playwright() as p:
  assert len(payload)>6000000
  t.locator('#file').set_input_files(dict(name='scans.pdf',mimeType='application/pdf',buffer=payload))
  t.locator('#create button').click()
- t.wait_for_selector('.document',timeout=30000)
- assert scans==[(label,m) for label in ['Pages 1–1','Pages 2–2'] for m in ['Detailed notes','PDF review']],scans
+ t.get_by_role('status').filter(has_text='15').wait_for(timeout=18000)
+ t.wait_for_selector('.document',timeout=45000)
+ assert scans[:3]==[("Pages 1–1","Detailed notes"),("Pages 1–1","PDF review"),("Pages 1–1","PDF review")]
+ assert scans[:1]+scans[2:]==[(label,m) for label in ['Pages 1–1','Pages 2–2'] for m in ['Detailed notes','PDF review']],scans
  assert 'Scan checked' in t.locator('.document').inner_text()
  t.wait_for_load_state("networkidle")
  t.unroute_all(behavior="wait")

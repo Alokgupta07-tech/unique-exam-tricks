@@ -251,3 +251,46 @@ test("lecture supplements are inserted chronologically without losing the origin
     }),
   );
 });
+
+import { withCapacityRetry } from "../api/study.js";
+test("Gemini overload respects retry delays and recovers within one request", async () => {
+  const replies = [
+    new Response(null, { status: 503 }),
+    Response.json(
+      { error: { details: [{ retryDelay: "10s" }] } },
+      { status: 429 },
+    ),
+    new Response("ok"),
+  ];
+  const waits = [];
+  const response = await withCapacityRetry(
+    async () => replies.shift(),
+    new AbortController().signal,
+    (ms) => waits.push(ms),
+  );
+  assert.equal(response.status, 200);
+  assert.equal(waits.length, 2);
+  assert.ok(waits[0] >= 2000 && waits[1] >= 10000);
+});
+test("Overload is bounded, daily quotas and long retry delays stop immediately", async () => {
+  for (const [status, reason, delay, expected] of [
+    [429, "daily quota", "0", 1],
+    [429, "busy", "70", 1],
+    [503, "busy", "0", 3],
+    [401, "unauthorized", "0", 1],
+  ]) {
+    let calls = 0;
+    await withCapacityRetry(
+      async () => {
+        calls++;
+        return Response.json(
+          { error: { message: reason } },
+          { status, headers: { "Retry-After": delay } },
+        );
+      },
+      new AbortController().signal,
+      () => {},
+    );
+    assert.equal(calls, expected);
+  }
+});

@@ -203,17 +203,22 @@ export default async function handler(req, res) {
       );
     let c;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const r = await request(attempt > 0 && !!c);
-      if (!attempt && r.status === 503) {
-        await r.body?.cancel();
-        await new Promise((resolve) => setTimeout(resolve, 1800));
-        continue;
-      }
-      if (r.status === 429 || r.status === 503)
+      const r = await withCapacityRetry(
+        () => request(attempt > 0 && !!c),
+        signal,
+      );
+      if (r.status === 429 || r.status === 503) {
+        const delay = retrySeconds(r);
         return fail(
           r.status,
-          "Gemini is busy or at capacity. Please retry in a few minutes.",
+          r.status === 429
+            ? "Gemini request limit reached. " +
+                (delay
+                  ? "Try again in " + delay + " seconds."
+                  : "Try later or check the project's Gemini quota.")
+            : "Gemini is unavailable after automatic retries. Try again shortly.",
         );
+      }
       if (!r.ok)
         return fail(
           502,
@@ -297,5 +302,56 @@ export default async function handler(req, res) {
       502,
       "Study service unavailable or invalid response. Please retry.",
     );
+  }
+}
+
+function retrySeconds(response) {
+  const raw = response.headers.get("Retry-After");
+  if (!raw) return 0;
+  const seconds = Number(raw);
+  return (
+    Math.max(
+      0,
+      Math.ceil(
+        Number.isFinite(seconds)
+          ? seconds
+          : (Date.parse(raw) - Date.now()) / 1000,
+      ),
+    ) || 0
+  );
+}
+
+// Retry within a single authenticated request, without taking another student credit.
+export async function withCapacityRetry(
+  request,
+  signal,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+) {
+  for (let i = 0; ; i++) {
+    const r = await request();
+    if (![429, 503].includes(r.status) || i === 2 || signal.aborted) return r;
+    const wait = retrySeconds(r);
+    if (wait > 30) return r;
+    if (r.status === 429) {
+      const info = await r
+        .clone()
+        .json()
+        .catch(() => null);
+      const reason = info?.error?.message || "";
+      if (/per.?day|daily|limit: 0\b|billing/i.test(reason)) return r;
+      const suggested = info?.error?.details?.find?.(
+        (d) => d.retryDelay,
+      )?.retryDelay;
+      const delay = Number.parseFloat(suggested) || 0;
+      if (delay > 30) return r;
+      await r.body?.cancel();
+      await sleep(
+        Math.max(wait, delay, 4 * 2 ** i) * 1000 + Math.random() * 400,
+      );
+    } else {
+      await r.body?.cancel();
+      await sleep(Math.max(wait, 2 * 2 ** i) * 1000 + Math.random() * 400);
+    }
+    signal.throwIfAborted();
   }
 }

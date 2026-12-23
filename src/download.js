@@ -10,12 +10,26 @@ function breaks(sheet) {
   const spans = [];
   function protect(rect) {
     if (rect.height > 0 && rect.height < height)
-      spans.push([Math.floor(rect.top - top), Math.ceil(rect.bottom - top)]);
+      spans.push([Math.round(rect.top - top), Math.round(rect.bottom - top)]);
   }
   for (const block of sheet.querySelectorAll(
-    ".sheet-summary,.sheet-head,.sheet-topic,.sheet-note,.katex,li,h2,h4",
+    ".sheet-summary,.sheet-head,.sheet-note,.katex,li,h2,h4",
   ))
     protect(block.getBoundingClientRect());
+  // Adjacent topics share a fractional boundary. Snap both ends identically.
+  // Only keep a topic intact when moving it would cost less than a third of a page.
+  for (const el of sheet.querySelectorAll(".sheet-topic")) {
+    const rect = el.getBoundingClientRect();
+    if (rect.height <= height / 3) protect(rect);
+    else {
+      const head = el.querySelector(".sheet-head").getBoundingClientRect();
+      protect({
+        top: rect.top,
+        bottom: head.bottom + 32,
+        height: head.bottom + 32 - rect.top,
+      });
+    }
+  }
   const walker = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   while (walker.nextNode()) {
@@ -28,7 +42,7 @@ function breaks(sheet) {
     let end = Math.min(total, start + height);
     if (end < total)
       for (const [a, b] of spans) {
-        if (a > start && a < end && b > end) end = a;
+        if (a > start && a < end && b > end && end - a < height / 2) end = a;
       }
     edges.push(end);
     start = end;

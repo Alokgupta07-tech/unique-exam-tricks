@@ -58,6 +58,17 @@ with sync_playwright() as playwright:
         download()
         page.evaluate(r"""() => {
           const key="uet-demo-2", d=JSON.parse(localStorage.getItem(key));
+          const pack=d.packs[0];
+          pack.sections=Array.from({length:12},(_,i)=>({...pack.sections[i%2],detail:pack.sections[i%2].detail.slice(0,215)}));
+          localStorage.setItem(key,JSON.stringify(d));
+        }""")
+        page.reload()
+        click("pack0")
+        count=download()
+        print(width,"12 topics",count,"pages")
+        assert 2<=count<=4, count
+        page.evaluate(r"""() => {
+          const key="uet-demo-2", d=JSON.parse(localStorage.getItem(key));
           const s=d.packs[0].sections[0];
           s.detail = ('$$x=\\frac{a}{b}$$\n'+s.detail+'\n').repeat(18);
           localStorage.setItem(key,JSON.stringify(d));
@@ -69,3 +80,4 @@ with sync_playwright() as playwright:
         assert not errors, errors
         page.close()
         print(width, "download, library, bookmarks and retry passed")
+

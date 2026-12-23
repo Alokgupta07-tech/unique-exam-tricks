@@ -1,3 +1,4 @@
+import { checkpoint } from "./checkpoint.js";
 import { questionTags, missingQuestions, mergeLecture } from "./core.js";
 import "@fontsource-variable/plus-jakarta-sans/index.css";
 import "@fontsource-variable/noto-sans-devanagari/index.css";
@@ -645,12 +646,15 @@ async function ai(body) {
   return result;
 }
 // Keep original PDF batches for scans, diagrams, and non-text drawing operations.
-async function extractPages(input) {
+async function pdfReader(input) {
   const pdfjs = await import("pdfjs-dist");
   const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
   const loading = pdfjs.getDocument({ data: await input.arrayBuffer() });
-  const doc = await loading.promise;
+  const doc = await loading.promise.catch(async (error) => {
+    await loading.destroy();
+    throw error;
+  });
   const drawing = new Set(
     Object.entries(pdfjs.OPS)
       .filter(([name]) =>
@@ -658,30 +662,39 @@ async function extractPages(input) {
       )
       .map(([, value]) => value),
   );
-  try {
-    const pages = [];
-    for (let i = 1; i <= doc.numPages; i++) {
-      const page = await doc.getPage(i);
-      const content = await page.getTextContent();
-      const text = content.items
-        .map((item) => (item.str || "") + (item.hasEOL ? "\n" : " "))
-        .join("")
-        .trim();
-      pages.push({
-        tags: questionTags(text, i),
-        transcript:
-          text.length >= 80 &&
-          !/[�\uE000-\uF8FF]/.test(text) &&
-          !(await page.getOperatorList()).fnArray.some((op) => drawing.has(op))
-            ? "Page " + i + "\n" + text
-            : null,
-      });
-      page.cleanup();
-    }
-    return pages;
-  } finally {
-    await loading.destroy();
-  }
+  const pages = new Map();
+  return {
+    close: () => loading.destroy(),
+    async read(offset, end) {
+      for (const index of pages.keys()) if (index < offset) pages.delete(index);
+      for (let i = offset + 1; i <= end; i++) {
+        if (pages.has(i - 1)) continue;
+        try {
+          const page = await doc.getPage(i);
+          const content = await page.getTextContent();
+          const text = content.items
+            .map((item) => (item.str || "") + (item.hasEOL ? "\n" : " "))
+            .join("")
+            .trim();
+          pages.set(i - 1, {
+            tags: questionTags(text, i),
+            transcript:
+              text.length >= 80 &&
+              !/[�\uE000-\uF8FF]/.test(text) &&
+              !(await page.getOperatorList()).fnArray.some((op) =>
+                drawing.has(op),
+              )
+                ? "Page " + i + "\n" + text
+                : null,
+          });
+          page.cleanup();
+        } catch {
+          pages.set(i - 1, { tags: [], transcript: null });
+        }
+      }
+      return pages;
+    },
+  };
 }
 async function generate() {
   if (!user) return signIn();
@@ -700,52 +713,78 @@ async function generate() {
     input = pdf ? file : null,
     url = video(source);
   sourceError = "";
+  let progress,
+    reader,
+    completed = 0,
+    persisted = true;
   busy = "Reading your source…";
   render();
   try {
     let result;
     if (input) {
-      if (input.size > 20000000)
-        throw Error("Please select a PDF under 20 MB.");
+      if (input.size > 100 * 1024 * 1024)
+        throw Error("Please use a PDF up to 100 MB.");
+      const bytes = await input.arrayBuffer();
+      progress = await checkpoint(bytes, user.id, focus, context);
+      completed = progress.end;
       const { PDFDocument } = await import("pdf-lib");
-      const doc = await PDFDocument.load(await input.arrayBuffer()).catch(
-        () => {
-          throw Error("Choose a readable, unlocked PDF.");
-        },
-      );
+      const doc = await PDFDocument.load(bytes).catch(() => {
+        throw Error("Choose a readable, unlocked PDF.");
+      });
       const n = doc.getPageCount();
-      if (!n || n > 120) throw Error("Choose a PDF with 1–120 pages.");
-      const extracted = await extractPages(input).catch(() => []);
-      const entries = [];
-      for (let start = 0; start < n;) {
+      if (!n) throw Error("This PDF has no pages.");
+      busy = completed
+        ? "Resuming after page " + completed + " of " + n + "…"
+        : "Preparing " + n + " pages…";
+      render();
+      reader = await pdfReader(input).catch(() => null);
+      const entries = progress.entries;
+      for (let start = completed; start < n;) {
         let end = Math.min(start + 12, n),
           encoded;
+        const extracted = reader ? await reader.read(start, end) : new Map();
+        const slice = () =>
+          Array.from(
+            { length: end - start },
+            (_, i) =>
+              extracted.get(start + i) || { tags: [], transcript: null },
+          );
         // Bound dense papers by questions as well as bytes.
         let count = 0;
         for (let page = start; page < end; page++) {
-          const add = extracted[page]?.tags.length || 0;
+          const add = extracted.get(page)?.tags.length || 0;
           if (count && count + add > 9) {
             end = page;
             break;
           }
           count += add;
         }
-        do {
-          const part = await PDFDocument.create();
-          const pages = await part.copyPages(
-            doc,
-            Array.from({ length: end - start }, (_, i) => i + start),
-          );
-          pages.forEach((p) => part.addPage(p));
-          encoded = await part.saveAsBase64();
-          if (encoded.length <= 4000000) break;
-          if (--end === start)
-            throw Error("A page is too large. Compress this PDF and retry.");
-        } while (true);
+        // Text-only pages do not need a second PDF copy or base64 encoding.
+        const candidates = slice();
+        if (
+          candidates.length !== end - start ||
+          !candidates.every((p) => p.transcript) ||
+          candidates.map((p) => p.transcript).join("\n\n").length > 60000
+        )
+          do {
+            const part = await PDFDocument.create();
+            const pages = await part.copyPages(
+              doc,
+              Array.from({ length: end - start }, (_, i) => i + start),
+            );
+            pages.forEach((p) => part.addPage(p));
+            encoded = await part.saveAsBase64();
+            if (encoded.length <= 4000000) break;
+            if (end - start === 1)
+              throw Error(
+                "Page " + end + " is too large. Compress this PDF and retry.",
+              );
+            end = start + Math.floor((end - start) / 2);
+          } while (true);
         busy = "Reading pages " + (start + 1) + "–" + end + " of " + n + "…";
         render();
         const label = "Pages " + (start + 1) + "–" + end;
-        const batch = extracted.slice(start, end);
+        const batch = slice();
         const tags = batch.flatMap((p) => p.tags);
         const pages = batch.map((p) => p.transcript);
         const transcript = pages.join("\n\n");
@@ -799,6 +838,8 @@ async function generate() {
             "\n" +
             item.patterns,
         });
+        persisted = await progress.write(entries, end);
+        completed = end;
         start = end;
       }
       result = {
@@ -851,12 +892,33 @@ async function generate() {
     source = "";
     file = null;
     save();
+    if (progress) {
+      const finished = progress;
+      progress = null;
+      saving
+        .then(async () => {
+          if (!conflict) await finished.clear();
+        })
+        .finally(() => finished.close());
+    }
     page = 5;
     window.scrollTo(0, 0);
   } catch (err) {
-    sourceError = err.message;
+    sourceError =
+      err.message +
+      (completed
+        ? persisted
+          ? " Pages 1–" +
+            completed +
+            " saved on this device for seven days. Select the same file, format and language and press Generate to resume."
+          : " Pages 1–" +
+            completed +
+            " are in memory. Keep this tab open and press Generate to resume."
+        : "");
     if (page !== 0) toast(sourceError);
   } finally {
+    progress?.close();
+    await reader?.close().catch(() => {});
     busy = "";
     render();
   }

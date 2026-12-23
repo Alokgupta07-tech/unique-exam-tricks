@@ -591,6 +591,17 @@ dialog label {
   font-weight: 650;
   margin: 12px 0;
 }
+dialog label.show-password {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.show-password input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--blue);
+}
 .wide {
   width: 100%;
 }

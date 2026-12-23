@@ -17,6 +17,18 @@ with sync_playwright() as pw:
             page.locator(f'[data-a="{action}"]:visible').first.tap(timeout=10000)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
+        tap("lang0")
+        page.evaluate(r"""() => {
+          const key = "uet-demo-2";
+          const data = JSON.parse(localStorage.getItem(key));
+          data.history = [{role:"tutor",text:String.raw`K = $\\frac{1}{2} \\times 4 \\times 25 = 50 \\text{ J}$ `}];
+          localStorage.setItem(key, JSON.stringify(data));
+        }""")
+        page.reload()
+        tap("nav4")
+        page.locator("#chatlog .mfrac").wait_for()
+        assert "×" in page.locator("#chatlog .katex-html").text_content()
+        tap("nav0")
         tap("review")
         tap("type")
         assert page.locator(".large-type").count() == 1

@@ -939,18 +939,7 @@ async function auditPdf(input, p) {
     );
   if (input.size > 3000000)
     return toast("This optional second pass supports PDFs up to 3 MB.");
-  if (
-    !confirm(
-      hi
-        ? "मूल PDF और नोट्स की Gemini से जाँच करें? एक AI अनुरोध लगेगा।"
-        : "Send the original PDF and your notes to Gemini to check for omissions? Uses one AI request.",
-    )
-  )
-    return;
-  busy = hi
-    ? "विषयों की जाँच हो रही है…"
-    : "Comparing the notes with the original PDF…";
-  render();
+  busy = hi ? "PDF पढ़ी जा रही है…" : "Reading your PDF…";
   try {
     const encoded = await new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -958,6 +947,18 @@ async function auditPdf(input, p) {
       reader.onerror = () => reject(reader.error);
       reader.readAsDataURL(input);
     });
+    if (
+      !confirm(
+        hi
+          ? "मूल PDF और नोट्स की Gemini से जाँच करें? एक AI अनुरोध लगेगा।"
+          : "Send the original PDF and your notes to Gemini to check for omissions? Uses one AI request.",
+      )
+    )
+      return;
+    busy = hi
+      ? "विषयों की जाँच हो रही है…"
+      : "Comparing the notes with the original PDF…";
+    render();
     const outline = p.sections
       .map((s) => s.source + " · " + s.topic + " — " + s.detail)
       .join("\n");
@@ -1031,7 +1032,6 @@ document.addEventListener("change", (e) => {
   const el = e.target;
   if (el.id === "auditFile" && el.files[0]) {
     const input = el.files[0];
-    el.value = "";
     return auditPdf(input, data.packs[pack]);
   }
   if (el.id === "revealPassword") {

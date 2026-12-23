@@ -1,6 +1,8 @@
 import "@fontsource-variable/plus-jakarta-sans/index.css";
 import "@fontsource-variable/noto-sans-devanagari/index.css";
 import "./style.css";
+import "./print.css";
+import { studySheet } from "./print.js";
 import { createClient } from "@supabase/supabase-js";
 import {
   createElement,
@@ -305,6 +307,7 @@ const shortDate = (d) =>
     month: "short",
   });
 const plural = (n, label) => n + " " + label + (n === 1 ? "" : "s");
+let mathReady;
 function render() {
   const p = data.profile;
   app.innerHTML = `<aside><div class="brand"><span>${icon(GraduationCap, 27)}</span>Unique Exam<br>Tricks</div>
@@ -323,11 +326,16 @@ function render() {
   clock();
   import("./art.js").then((m) => m.mount($("#art"))).catch(() => {});
   const readable = $(".document, #chatlog");
-  if (readable && /[\\$]/.test(readable.textContent)) {
-    import("./math.js")
+  mathReady = null;
+  if (
+    readable &&
+    /[\\$]/.test(readable.textContent + ($(".sheet")?.textContent || ""))
+  ) {
+    mathReady = import("./math.js")
       .then(({ typeset }) => {
         if (!readable.isConnected) return;
         typeset(readable);
+        if ($(".sheet")) typeset($(".sheet"));
         if (readable.id === "chatlog")
           readable.scrollTop = readable.scrollHeight;
       })
@@ -439,14 +447,17 @@ function formatted(value) {
 }
 function reader() {
   const p = data.packs[pack];
-  const hi = isHindi(p.language);
+  const hi =
+    isHindi(p.language) ||
+    (!p.language && /[\u0900-\u097f]/.test(p.title + p.coverage));
   const tabs = hi
     ? ["नोट्स", "रिवीजन", "परीक्षा के प्रश्न", "फ़्लैशकार्ड", "अभ्यास टेस्ट"]
     : ["Notes", "Revision", "Exam questions", "Flashcards", "Practice test"];
   return `<div class="row"><h1 lang="${hi ? "hi" : "en"}">${formatted(p.title)}</h1>${btn("print", icon(Printer) + (hi ? " PDF सहेजें" : " Save PDF"), "outline")}</div>
  <div class="tools">${tabs.map((s, i) => btn("tab" + i, s, i === tab ? "active" : "")).join("")}${btn("ask", hi ? "AI से पूछें" : "Ask tutor", "primary")}</div>
  <section class="panel document" lang="${hi ? "hi" : "en"}"><h2>${tabs[tab]}</h2><p class="notice">${formatted(p.coverage)}\n${hi ? "मूल सामग्री से मिलान करें। AI से गलतियाँ हो सकती हैं। परीक्षा के संभावित प्रश्न केवल अनुमान हैं।" : "Check references against your source. AI can miss topics or make mistakes. Exam priorities are estimates."}</p>
- ${tab < 2 ? p.sections.map((s) => `<article><small>${formatted(s.source)}</small><h3>${formatted(s.topic)}</h3><p>${formatted(tab ? s.revision : s.detail)}</p></article>`).join("") : tab === 2 ? "<p>" + formatted(p.patterns) + "</p>" : tab === 3 ? `<p>${hi ? "कार्ड" : "Card"} ${q + 1} ${hi ? "/" : "of"} ${p.sections.length}</p><details><summary>${formatted(p.sections[q].topic)} · ${hi ? "उत्तर देखें" : "Reveal"}</summary><p>${formatted(p.sections[q].revision)}</p></details>${btn("next", hi ? "अगला कार्ड" : "Next card", "primary")}` : quiz(p.quiz, hi)}</section>`;
+ ${tab < 2 ? p.sections.map((s) => `<article><small>${formatted(s.source)}</small><h3>${formatted(s.topic)}</h3><p>${formatted(tab ? s.revision : s.detail)}</p></article>`).join("") : tab === 2 ? "<p>" + formatted(p.patterns) + "</p>" : tab === 3 ? `<p>${hi ? "कार्ड" : "Card"} ${q + 1} ${hi ? "/" : "of"} ${p.sections.length}</p><details><summary>${formatted(p.sections[q].topic)} · ${hi ? "उत्तर देखें" : "Reveal"}</summary><p>${formatted(p.sections[q].revision)}</p></details>${btn("next", hi ? "अगला कार्ड" : "Next card", "primary")}` : quiz(p.quiz, hi)}</section>
+ ${studySheet(p, tab, tabs[tab], hi, formatted, answers)}`;
 }
 function quiz(list, hi) {
   if (q === list.length)
@@ -958,7 +969,9 @@ document.addEventListener("click", async (e) => {
       }
       break;
     case "print":
+      await mathReady;
       await document.fonts.ready;
+      if (!$(".sheet")) return;
       return window.print();
     case "timer":
       if (timer) {

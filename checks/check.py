@@ -41,6 +41,16 @@ with sync_playwright() as p:
  t.evaluate("document.fonts.ready")
  hi_pdf=fitz.open(stream=t.pdf(),filetype='pdf')
  assert "नमूना" in "".join(page.get_text() for page in hi_pdf)
+ assert len(hi_pdf)==1
+ assert all(block[0]>36 and block[2]<hi_pdf[0].rect.width-36 for block in hi_pdf[0].get_text('blocks'))
+ click('tab1')
+ assert "रिवीजन" in fitz.open(stream=t.pdf(),filetype="pdf")[0].get_text()
+ click('tab3')
+ cards=fitz.open(stream=t.pdf(),filetype="pdf")[0].get_text()
+ assert 'E = F/q' in cards and '1/r²' in cards
+ click('tab4')
+ quiz=fitz.open(stream=t.pdf(),filetype="pdf")[0].get_text()
+ assert 'उत्तर कुंजी' in quiz and 'शून्य' in quiz
  click('nav0');click('lang0')
  click('login');click('close')
  click('pdf');t.locator('#file').set_input_files(dict(name='mock.pdf',mimeType='application/pdf',buffer=b'%PDF-'))
@@ -59,5 +69,20 @@ with sync_playwright() as p:
  t.locator('.task:not(.done)').first.click()
  t.reload();assert t.locator('.task.done').count()==2
  click('timer');click('reset')
+ t.evaluate("""() => {
+  const key="uet-demo-2", d=JSON.parse(localStorage.getItem(key)), pack=d.packs[0];
+  pack.sections=Array.from({length:14},(_,i)=>({...pack.sections[i%2],topic:"Lesson "+(i+1)+" – Study notes"}));
+  pack.sections[3].detail=pack.sections[3].detail.repeat(12);
+  localStorage.setItem(key,JSON.stringify(d));
+ }""")
+ t.reload();click('pack0')
+ pages=fitz.open(stream=t.pdf(prefer_css_page_size=True),filetype="pdf")
+ assert len(pages)>2
+ result="".join(page.get_text() for page in pages)
+ for n in range(1,15):assert result.count('Lesson '+str(n)+' ')==1
+ for page in pages:
+  assert abs(page.rect.width-595)<2
+  assert 'UNIQUE EXAM TRICKS' in page.get_text() and len(page.get_text())>80
+  assert all(block[0]>36 and block[2]<page.rect.width-36 for block in page.get_text('blocks'))
  assert not errors,errors
  print('Chromium flows and PDF passed')

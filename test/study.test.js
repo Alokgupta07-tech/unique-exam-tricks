@@ -170,6 +170,7 @@ test("Hindi instructions cover every generated field, without treating arbitrary
   for (const lang of ["Hindi", "हिंदी", "हिन्दी", "hi-IN"]) {
     const prompt = studyInstruction(lang);
     assert.match(prompt, /Devanagari/);
+    assert.match(prompt, /historical trends cannot be established/);
     assert.match(prompt, /paper patterns/);
     assert.match(prompt, /tutor replies/);
   }

@@ -168,9 +168,22 @@ aside small {
   margin: 7px 0;
   color: var(--ink);
 }
+.focus div {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.focus button,
+#chat button {
+  justify-content: center;
+  white-space: nowrap;
+  min-height: 44px;
+}
 .focus button {
+  flex: 1 0 auto;
+  width: auto;
+  margin: 0;
   font-size: 12px;
-  padding: 8px;
+  padding: 8px 5px;
   gap: 5px;
 }
 main {
@@ -653,6 +666,14 @@ summary {
   font-weight: 700;
   font-size: 17px;
 }
+#chat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: stretch;
+}
+#chat input {
+  min-height: 44px;
+}
 #chatlog {
   overflow: auto;
   max-height: 50vh;
@@ -1032,12 +1053,6 @@ body {
   }
   #chatlog {
     max-height: 43dvh;
-  }
-  #chat input {
-    flex: 1;
-  }
-  #chat button {
-    flex: none;
   }
   .entry {
     flex-wrap: nowrap;

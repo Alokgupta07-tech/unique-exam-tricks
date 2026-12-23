@@ -140,3 +140,37 @@ export function validPack(p) {
     )
   );
 }
+
+// Local calendar dates keep review days consistent with the planner.
+export function rateCard(section, remembered, today = day()) {
+  const intervals = [1, 3, 7, 14, 30];
+  const level = remembered
+    ? Math.min((section.review?.level || 0) + 1, intervals.length - 1)
+    : 0;
+  return {
+    level,
+    due: day(intervals[level], new Date(today + "T12:00:00")),
+    rated: today,
+  };
+}
+export function reviewQueue(packs, today = day()) {
+  let count = 0,
+    reviewed = 0,
+    next = null,
+    scheduled = null,
+    total = 0;
+  packs.forEach((p, pack) =>
+    p.sections.forEach(({ review }, index) => {
+      total++;
+      if (review?.rated === today) reviewed++;
+      if (review?.due > today) {
+        if (!scheduled || review.due < scheduled) scheduled = review.due;
+        return;
+      }
+      count++;
+      const due = review?.due || "9999-12-31";
+      if (!next || due < next.due) next = { pack, index, due };
+    }),
+  );
+  return { count, next, reviewed, total, scheduled };
+}

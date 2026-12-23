@@ -61,8 +61,14 @@ The optional `node checks/live.mjs` check requires production-like environment v
 
 ## Downloads and review
 
-Select **Download PDF** on Notes, Revision, Exam questions, Flashcards or Practice test. Export happens locally. The button shows page progress. A temporary **Save PDF** link offers a second tap if the browser blocks automatic downloads. Some mobile browsers may open a PDF viewer or ask for a save location. The direct export renders page images to preserve equations and Hindi shaping, so the body text is not searchable. Browser printing remains available through the browser menu for selectable text.
+Select **Download PDF** on Notes, Revision, Exam questions, Flashcards or Practice test. Export happens locally. The button shows page progress. A temporary **Save again** link below the study pack title offers a second tap if the browser blocks automatic downloads. Some mobile browsers may open a PDF viewer or ask for a save location. The direct export renders page images to preserve equations and Hindi shaping, so the body text is not searchable. Browser printing remains available through the browser menu for selectable text.
 
 Use **Save topic** in Notes or Revision, then **Saved** to review or export that subset. Library search matches pack titles and topic names. After a practice test, **Retry missed questions** creates a shorter drill with its own result. **Try again** starts the full test. Progress records both attempts. The daily bar tracks minutes from completed tasks.
 
 With the production demo served as described above, run `python checks/download.py` for direct PDF downloads, mobile touch, math, bookmarks, search and retries. The tests use demo data only.
+
+## Daily review and reading preferences
+
+Open **Review now** on the dashboard to work through due and new flashcards across the library. Tap a topic to reveal the answer. **Again tomorrow** resets its interval to one day. **Got it** schedules reviews after 3, 7, 14 and eventually 30 days. Dates use the local calendar. Review timing and the **AA** large text preference are stored with the workspace. You can still browse individual packs without rating cards.
+
+Use the local demo server described above to run `python checks/touch.py` with Playwright Chromium and WebKit. This exercises the Pixel 7 and iPhone 13 browser profiles, including a direct Hindi PDF download and navigating straight to the focus timer. These are emulation tests. Use `python checks/layout.py` for the wider responsive suite.

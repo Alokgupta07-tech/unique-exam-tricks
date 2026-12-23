@@ -178,3 +178,25 @@ test("Hindi instructions cover every generated field, without treating arbitrary
   assert.doesNotMatch(studyInstruction("malicious prompt"), /malicious/);
   assert.ok(validPack(hindiSample(day())));
 });
+
+import { rateCard, reviewQueue } from "../src/core.js";
+test("spaced review uses local dates, resets difficult cards and caps intervals", () => {
+  const item = {};
+  for (const gap of [3, 7, 14, 30, 30]) {
+    item.review = rateCard(item, true, "2028-02-28");
+    assert.equal(item.review.due, day(gap, new Date("2028-02-28T12:00:00")));
+  }
+  assert.equal(rateCard(item, false, "2028-02-28").due, "2028-02-29");
+});
+test("review queue prioritises overdue topics across packs, then unseen topics", () => {
+  const s = { review: { due: "2026-01-01" } },
+    packs = [{ sections: [{}] }, { sections: [s] }];
+  assert.equal(reviewQueue(packs, "2026-01-02").next.pack, 1);
+  s.review = rateCard(s, true, "2026-01-02");
+  assert.equal(reviewQueue(packs, "2026-01-02").next.pack, 0);
+  assert.equal(reviewQueue(packs, "2026-01-02").reviewed, 1);
+  packs.shift();
+  assert.equal(reviewQueue(packs, "2026-01-02").count, 0);
+  assert.equal(reviewQueue(packs, s.review.due).count, 1);
+  assert.equal(reviewQueue([]).next, null);
+});

@@ -1,6 +1,7 @@
 import "@fontsource-variable/plus-jakarta-sans/index.css";
 import "@fontsource-variable/noto-sans-devanagari/index.css";
 import "./style.css";
+import "./studio.css";
 import "./print.css";
 import { studySheet } from "./print.js";
 import { createClient } from "@supabase/supabase-js";
@@ -48,7 +49,15 @@ import {
   FileQuestionMark,
   Video,
 } from "lucide";
-import { day, replan, totals, streak, video } from "./core.js";
+import {
+  rateCard,
+  reviewQueue,
+  day,
+  replan,
+  totals,
+  streak,
+  video,
+} from "./core.js";
 import { initial, hindiSample } from "./sample.js";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
@@ -104,6 +113,7 @@ let user,
   answers = [],
   drill = null,
   savedOnly = false,
+  reviewing = false,
   exporting = false,
   selectedDay = day(),
   busy = "",
@@ -313,9 +323,10 @@ function updateLanguage(lang) {
       data.packs[0] = isHindi(lang)
         ? hindiSample(pack.date)
         : { ...initial(true).packs[0], date: pack.date };
-      data.packs[0].sections.forEach(
-        (s, i) => (s.starred = !!pack.sections[i]?.starred),
-      );
+      data.packs[0].sections.forEach((s, i) => {
+        s.starred = !!pack.sections[i]?.starred;
+        s.review = pack.sections[i]?.review;
+      });
     }
   }
 }
@@ -392,9 +403,62 @@ function home() {
  </div></section>
  ${sourceError ? `<p class="notice" role="alert">${esc(sourceError)}</p>` : ""}
  <div class="quick">${(hi ? ["रिवीजन", "अभ्यास टेस्ट", "फ़्लैशकार्ड", "AI से पूछें"] : ["Quick revision", "Practice test", "Flashcards", "Ask AI tutor"]).map((s, i) => btn("quick" + i, `<span class="tile c${i}">${icon([Zap, NotebookPen, Layers, BrainCircuit][i], 24)}</span>${s}${icon(ArrowUpRight, 16)}`)).join("")}</div>
+ ${reviewStrip(hi)}
  <div class="grid"><section class="panel"><div class="row"><h2>Today’s plan</h2>${btn("nav2", "View plan " + icon(ArrowRight, 15), "link")}</div>${dailyGoal()}${tasks(day())}</section>
  <section class="panel"><div class="row"><h2>Study activity</h2>${btn("nav3", "Last 7 days " + icon(ChevronRight, 15), "link")}</div>${chart()}</section></div>
  <section class="panel"><div class="row"><h2>Recent study packs</h2>${btn("nav1", "View all " + icon(ArrowRight, 15), "link")}</div>${packs(3)}</section>`;
+}
+function reviewStrip(hi) {
+  const queue = reviewQueue(data.packs);
+  if (!queue.total) return "";
+  const { count, reviewed, scheduled } = queue;
+  const title = count
+    ? hi
+      ? `आज के लिए ${count} कार्ड`
+      : `${count} flashcard${count === 1 ? "" : "s"} to review`
+    : hi
+      ? "आज का रिवीजन पूरा"
+      : "All caught up";
+  const sub = count
+    ? hi
+      ? `आज दोहराए गए · ${reviewed}`
+      : `${reviewed} reviewed today · Due cards first`
+    : (hi ? "अगला रिवीजन · " : "Next review · ") + shortDate(scheduled);
+  return `<section class="review-strip" lang="${hi ? "hi" : "en"}"><span class="review-ring" style="--angle:${(360 * reviewed) / Math.max(1, count + reviewed)}deg">${icon(count ? Layers : Check, 22)}</span><div><h2>${title}</h2><small>${sub}</small></div>${btn(count ? "review" : "nav1", (count ? (hi ? "दोहराएँ" : "Review now") : hi ? "लाइब्रेरी" : "My library") + icon(ArrowRight, 16), "review-action")}</section>`;
+}
+function openDue() {
+  const next = reviewQueue(data.packs).next;
+  if (!next) {
+    reviewing = false;
+    go(0);
+    return;
+  }
+  reviewing = true;
+  pack = next.pack;
+  q = next.index;
+  tab = 3;
+  answers = [];
+  drill = null;
+  savedOnly = false;
+  go(5);
+  $(".recall")?.scrollIntoView({ block: "nearest" });
+}
+function flashcard(p, hi) {
+  const s = p.sections[q];
+  const queue = reviewQueue(data.packs);
+  const due = s.review?.due > day();
+  const title = reviewing
+    ? hi
+      ? `शेष कार्ड · ${queue.count}`
+      : `${queue.count} left today`
+    : (hi ? "कार्ड " : "Card ") + (q + 1) + " / " + p.sections.length;
+  const prompt = hi
+    ? "उत्तर याद करें, फिर खोलें"
+    : "Recall the answer, then tap to reveal";
+  return `<div class="recall"><div class="row"><b>${title}</b>${reviewing ? btn("nav0", hi ? "बंद करें" : "End review", "link") : btn("next", hi ? "अगला कार्ड" : "Next card", "link")}</div>
+ <details><summary>${formatted(s.topic)}<small>${prompt}</small></summary><p>${formatted(s.revision)}</p>
+ ${due ? `<small>${hi ? "अगला रिवीजन" : "Next review"} · ${shortDate(s.review.due)}</small>` : `<div class="ratings">${btn("rate0", icon(RotateCcw, 16) + (hi ? "फिर कल" : "Again tomorrow"), "outline")}${btn("rate1", icon(Check, 16) + (hi ? "याद है" : "Got it") + " · " + shortDate(rateCard(s, true).due), "primary")}</div>`}
+ </details></div>`;
 }
 function dailyGoal() {
   const today = data.tasks.filter((t) => t.date === day());
@@ -519,8 +583,8 @@ function reader() {
         : "");
   return `<div class="row reader-title"><h1 lang="${hi ? "hi" : "en"}">${formatted(p.title)}</h1>${btn("download", icon(Download) + (hi ? " PDF डाउनलोड करें" : " Download PDF"), "primary")}</div>
  <div class="tools">${tabs.map((s, i) => btn("tab" + i, s, i === tab ? "active" : "")).join("")}${btn("ask", hi ? "AI से पूछें" : "Ask tutor", "primary")}</div>
- <section class="panel document" lang="${hi ? "hi" : "en"}"><div class="row"><h2>${label}</h2>${tab < 2 && starred ? btn("saved", savedOnly ? (hi ? "सभी विषय" : "All topics") : icon(Bookmark, 16) + (hi ? "सहेजे गए" : "Saved") + " (" + starred + ")", "outline") : ""}</div><p class="notice">${formatted(p.coverage)}\n${hi ? "मूल सामग्री से मिलान करें। AI से गलतियाँ हो सकती हैं। परीक्षा के संभावित प्रश्न केवल अनुमान हैं।" : "Check references against your source. AI can miss topics or make mistakes. Exam priorities are estimates."}</p>
- ${tab < 2 ? sections.map((s) => `<article><div class="row"><small>${formatted(s.source)}</small>${btn("star" + p.sections.indexOf(s), icon(Bookmark, 16) + (s.starred ? (hi ? "सहेजा" : "Saved") : hi ? "सहेजें" : "Save topic"), s.starred ? "marked" : "link")}</div><h3>${formatted(s.topic)}</h3><p>${formatted(tab ? s.revision : s.detail)}</p></article>`).join("") : tab === 2 ? "<p>" + formatted(p.patterns) + "</p>" : tab === 3 ? `<p>${hi ? "कार्ड" : "Card"} ${q + 1} ${hi ? "/" : "of"} ${p.sections.length}</p><details><summary>${formatted(p.sections[q].topic)} · ${hi ? "उत्तर देखें" : "Reveal"}</summary><p>${formatted(p.sections[q].revision)}</p></details>${btn("next", hi ? "अगला कार्ड" : "Next card", "primary")}` : quiz(list, hi)}</section>
+ <section class="panel document${data.largeType ? " large-type" : ""}" lang="${hi ? "hi" : "en"}"><div class="row"><h2>${label}</h2><div class="reader-actions"><button class="type-toggle" type="button" aria-label="${hi ? "बड़े अक्षर" : "Large text"}" aria-pressed="${!!data.largeType}" data-a="type">A<span>A</span></button>${tab < 2 && starred ? btn("saved", savedOnly ? (hi ? "सभी विषय" : "All topics") : icon(Bookmark, 16) + (hi ? "सहेजे गए" : "Saved") + " (" + starred + ")", "outline") : ""}</div></div><p class="notice">${formatted(p.coverage)}\n${hi ? "मूल सामग्री से मिलान करें। AI से गलतियाँ हो सकती हैं। परीक्षा के संभावित प्रश्न केवल अनुमान हैं।" : "Check references against your source. AI can miss topics or make mistakes. Exam priorities are estimates."}</p>
+ ${tab < 2 ? sections.map((s) => `<article><div class="row"><small>${formatted(s.source)}</small>${btn("star" + p.sections.indexOf(s), icon(Bookmark, 16) + (s.starred ? (hi ? "सहेजा" : "Saved") : hi ? "सहेजें" : "Save topic"), s.starred ? "marked" : "link")}</div><h3>${formatted(s.topic)}</h3><p>${formatted(tab ? s.revision : s.detail)}</p></article>`).join("") : tab === 2 ? "<p>" + formatted(p.patterns) + "</p>" : tab === 3 ? flashcard(p, hi) : quiz(list, hi)}</section>
  ${studySheet({ ...p, sections, quiz: list }, tab, label, hi, formatted, answers)}`;
 }
 function quiz(list, hi) {
@@ -721,6 +785,7 @@ async function generate() {
     answers = [];
     drill = null;
     savedOnly = false;
+    reviewing = false;
     tab = focus;
     source = "";
     file = null;
@@ -1020,8 +1085,30 @@ document.addEventListener("click", async (e) => {
       data.tasks[i].done = !data.tasks[i].done;
       save();
       break;
+    case "type":
+      data.largeType = !data.largeType;
+      $(".document").classList.toggle("large-type", data.largeType);
+      $(".type-toggle").setAttribute("aria-pressed", String(data.largeType));
+      save();
+      return;
+    case "review":
+      return openDue();
+    case "rate": {
+      const item = data.packs[pack].sections[q];
+      if (item.review?.due > day()) return;
+      item.review = rateCard(item, i === 1);
+      save();
+      if (reviewing) return openDue();
+      toast(
+        (isHindi(data.profile.language) ? "अगला रिवीजन · " : "Next review · ") +
+          shortDate(item.review.due),
+      );
+      q = (q + 1) % data.packs[pack].sections.length;
+      break;
+    }
     case "pack":
     case "choose":
+      reviewing = false;
       tab = a.startsWith("choose") ? Number($("dialog h2").dataset.tab) : 0;
       pack = i;
       drill = null;
@@ -1047,6 +1134,7 @@ document.addEventListener("click", async (e) => {
       q = 0;
       break;
     case "tab":
+      reviewing = false;
       drill = null;
       if (i >= 2) savedOnly = false;
       tab = i;
@@ -1114,9 +1202,14 @@ document.addEventListener("click", async (e) => {
             $(".sheet-kind").textContent.split("/")[0],
           (n, total) => (button.textContent = "PDF · " + n + " / " + total),
         );
-        toast(hi ? "PDF तैयार है · " : "PDF ready · ");
-        if (hi) link.textContent = "PDF सहेजें";
-        $("#toast").append(link);
+        if (button.isConnected) {
+          link.className = "manual-save";
+          link.textContent = hi
+            ? "PDF तैयार है · फिर से सहेजें"
+            : "PDF ready · Save again";
+          $(".manual-save")?.remove();
+          $(".reader-title").after(link);
+        } else toast(hi ? "PDF तैयार है" : "PDF ready");
       } catch (err) {
         console.error(err);
         toast(

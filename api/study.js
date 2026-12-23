@@ -169,10 +169,13 @@ export default async function handler(req, res) {
     } = await db.auth.getUser(req.headers.authorization.slice(7));
     if (!user?.email_confirmed_at)
       return fail(401, "Please sign in with a verified email.");
-    const credit = await db.rpc("take_credit");
-    if (credit.error) return fail(503, "Check the database setup.");
-    if (!credit.data)
-      return fail(429, "Daily AI limit reached. Try again tomorrow.");
+    // Observability only. A counter outage must not interrupt a study session.
+    try {
+      const meter = await db.rpc("take_credit").abortSignal(AbortSignal.timeout(3000));
+      if (meter.error) console.warn("AI usage counter unavailable");
+    } catch {
+      console.warn("AI usage counter unavailable");
+    }
     const chat = req.body.mode === "Tutor";
     const review = ["Lecture review", "PDF review"].includes(req.body.mode);
     const tags = req.body.tags || [];
@@ -348,7 +351,7 @@ function retrySeconds(response) {
   );
 }
 
-// Retry within a single authenticated request, without taking another student credit.
+// Retry within a single authenticated request, without counting a new student request.
 export async function withCapacityRetry(
   request,
   signal,

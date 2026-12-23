@@ -89,14 +89,14 @@ test("API refuses unsigned and non-POST requests", async () => {
   assert.equal((await call({}))[0], 401);
   assert.equal((await call({}, {}, "GET"))[0], 405);
 });
-test("mock verified session, quota, source and tutor boundaries", async (t) => {
+test("mock verified session, uncapped metering, source and tutor boundaries", async (t) => {
   Object.assign(process.env, {
     VITE_SUPABASE_URL: "https://example.supabase.co",
     VITE_SUPABASE_ANON_KEY: "mock",
     GEMINI_API_KEY: "fake",
   });
   let attempts = 0,
-    credit = true,
+    count = 0,
     verified = true,
     finishReason = "STOP",
     text = JSON.stringify(initial(true).packs[0]);
@@ -106,7 +106,7 @@ test("mock verified session, quota, source and tutor boundaries", async (t) => {
         id: "test",
         email_confirmed_at: verified ? "yes" : null,
       });
-    if (String(url).includes("rpc/take_credit")) return Response.json(credit);
+    if (String(url).includes("rpc/take_credit")) return Response.json(++count <= 40);
     attempts++;
     if (attempts === 2)
       return Response.json({ candidates: [{ finishReason: "MAX_TOKENS" }] });
@@ -130,10 +130,14 @@ test("mock verified session, quota, source and tutor boundaries", async (t) => {
   );
   finishReason = "MAX_TOKENS";
   assert.equal((await run())[0], 422);
-  credit = false;
-  assert.equal((await run())[0], 429);
+  finishReason = "STOP";
+  text = JSON.stringify(initial(true).packs[0]);
+  for (let i = 0; i < 42; i++) assert.equal((await run())[0], 200);
+  assert.ok(count > 40);
+  const before = count;
   verified = false;
   assert.equal((await run())[0], 401);
+  assert.equal(count, before);
 });
 test("all subjects appear before a repeated weak topic, including on recall days", () => {
   const p = {

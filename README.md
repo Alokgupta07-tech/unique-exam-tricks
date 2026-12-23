@@ -2,6 +2,8 @@
 
 A personal exam workspace for students. Build a daily plan from an exam date, available minutes, subjects and a weak topic. Turn a public YouTube lesson or a PDF into a study pack. Review the source references, practise with flashcards and MCQs, then bring missed questions to the tutor.
 
+Students can switch between English and हिंदी on the dashboard or in the tutor. The choice applies to new study packs and tutor responses. Saved packs keep their original language. On phones, use the bottom navigation for the five main views and the menu for the timer and preferences.
+
 ## Try the demo
 
 Use Node 24. Run `npm ci`, then `npm run dev`. No credentials are required for the demo. Open **Practice test** and select the included electrostatics lesson. Complete a quiz, check **Progress**, then open **My library → Electrostatics essentials → Notes → Save PDF** and choose Save as PDF in your browser's print dialog.

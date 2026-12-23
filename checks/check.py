@@ -13,6 +13,35 @@ with sync_playwright() as p:
   t.set_viewport_size(dict(width=w,height=830))
   t.wait_for_selector('h1')
   assert t.evaluate("document.documentElement.scrollWidth<=innerWidth"),w
+ assert t.locator('h1').inner_text()=='Welcome, Alok!'
+ click('lang1')
+ t.reload()
+ t.wait_for_selector('[data-a="lang1"][aria-pressed=true]')
+ assert 'विस्तृत नोट्स' in t.locator('#mode').inner_text()
+ for w in [320,360,375,390,393,430,600,768,960,1024,1440]:
+  t.set_viewport_size(dict(width=w,height=800))
+  def check_width():
+   assert t.evaluate("document.documentElement.scrollWidth<=innerWidth"), (w,t.locator('h1').inner_text())
+  check_width()
+  if w<=960:
+   click('menu');click('settings');check_width();click('close')
+   for i in [1,2,3,4,0]:
+    t.locator('.dock button').nth(i).click()
+    check_width()
+  click('pack0')
+  assert 'कूलॉम' in t.locator('.document').inner_text()
+  check_width()
+  for i in range(1,5):
+   click('tab'+str(i));check_width()
+  assert 'प्रश्न' in t.locator('.document').inner_text()
+  click('tab0')
+  if w<=960:t.locator('.dock button').first.click()
+  else:click('nav0')
+ click('pack0')
+ t.evaluate("document.fonts.ready")
+ hi_pdf=fitz.open(stream=t.pdf(),filetype='pdf')
+ assert "नमूना" in "".join(page.get_text() for page in hi_pdf)
+ click('nav0');click('lang0')
  click('login');click('close')
  click('pdf');t.locator('#file').set_input_files(dict(name='mock.pdf',mimeType='application/pdf',buffer=b'%PDF-'))
  assert 'mock.pdf' in t.locator('.file').inner_text()

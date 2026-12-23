@@ -8,7 +8,8 @@ export function mount(host) {
     const canvas = document.createElement("canvas");
     if (!canvas.getContext("webgl2", { alpha: true, antialias: true })) return;
     renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true });
-    renderer.setSize(680, 590, false);
+    const scale = matchMedia("(max-width: 740px)").matches ? 0.55 : 1;
+    renderer.setSize(680 * scale, 590 * scale, false);
     scene = new T.Scene();
     camera = new T.OrthographicCamera(-3.4, 3.4, 2.95, -2.95, 0.1, 60);
     camera.position.set(5, 5, 10);

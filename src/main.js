@@ -1,4 +1,5 @@
 import "@fontsource-variable/plus-jakarta-sans/index.css";
+import "@fontsource-variable/noto-sans-devanagari/index.css";
 import "./style.css";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -44,7 +45,7 @@ import {
   Video,
 } from "lucide";
 import { day, replan, totals, streak, video } from "./core.js";
-import { initial } from "./sample.js";
+import { initial, hindiSample } from "./sample.js";
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   dialog = $("dialog");
@@ -179,6 +180,18 @@ async function boot() {
   });
   if (!user)
     data = JSON.parse(localStorage.getItem(demoKey) || "null") || initial(true);
+  if (!user && /^aa?rav$/i.test(data.profile.name) && !data.customName)
+    data.profile.name = "Alok";
+  if (
+    user &&
+    ["English", "Hindi"].includes(
+      sessionStorage.getItem("pendingStudyLanguage"),
+    )
+  ) {
+    data.profile.language = sessionStorage.getItem("pendingStudyLanguage");
+    sessionStorage.removeItem("pendingStudyLanguage");
+    if (version) save();
+  }
   render();
   if (expiredLink || (recoveryReturn && !user)) {
     window.history.replaceState(null, "", location.pathname);
@@ -256,12 +269,34 @@ async function signIn(mode = "login") {
     // A settings outage should not prevent a magic-link request.
   }
 }
+const isHindi = (language) =>
+  /^(Hindi|हिंदी|हिन्दी|hi|hi-IN)$/i.test(language?.trim() || "");
+function languageControl() {
+  const lang = data.profile.language;
+  return `<div class="langbar"><span>${isHindi(lang) ? "पढ़ाई की भाषा" : "Study language"}</span><div role="group" aria-label="Study language">${["English", "Hindi"].map((l, i) => `<button type="button" data-a="lang${i}" lang="${i ? "hi" : "en"}" aria-pressed="${i ? isHindi(lang) : lang === "English"}" ${busy ? "disabled" : ""}>${i ? "हिंदी" : "English"}</button>`).join("")}</div></div>`;
+}
+function updateLanguage(lang) {
+  data.profile.language = lang;
+  if (!user) {
+    sessionStorage.setItem("pendingStudyLanguage", lang);
+    const pack = data.packs[0];
+    if (
+      pack &&
+      ["Electrostatics essentials", "स्थिर वैद्युतिकी के मूल सिद्धांत"].includes(
+        pack.title,
+      )
+    )
+      data.packs[0] = isHindi(lang)
+        ? hindiSample(pack.date)
+        : { ...initial(true).packs[0], date: pack.date };
+  }
+}
 function settings() {
   const p = data.profile;
   const field = (key, title, opts = 'required maxlength="120"') =>
     `<label>${title}<input name="${key}" value="${esc(p[key])}" ${opts}></label>`;
   modal(
-    `<h2>Personal study plan</h2><p>Changes replace upcoming tasks. Completed work is kept.</p><form id="profile">${field("name", "First name")}${field("exam", "Target exam")}${field("subjects", "Subjects, separated by commas")}${field("weak", "Topic needing extra practice", 'maxlength="100"')}${field("date", "Exam date", 'required type="date" min="' + day(1) + '" max="' + day(366) + '"')}${field("minutes", "Daily minutes", 'required type="number" min="15" max="720"')}${field("language", "Study language")}<button class="primary">Build my plan ${icon(ArrowRight)}</button></form>`,
+    `<h2>Personal study plan</h2><p>Changes replace upcoming tasks. Completed work is kept.</p><form id="profile">${field("name", "First name")}${field("exam", "Target exam")}${field("subjects", "Subjects, separated by commas")}${field("weak", "Topic needing extra practice", 'maxlength="100"')}${field("date", "Exam date", 'required type="date" min="' + day(1) + '" max="' + day(366) + '"')}${field("minutes", "Daily minutes", 'required type="number" min="15" max="720"')}${field("language", "Study language", 'required maxlength="120" list="languages"')}<datalist id="languages"><option value="English"><option value="Hindi">हिंदी</option></datalist><button class="primary">Build my plan ${icon(ArrowRight)}</button></form>`,
   );
 }
 const shortDate = (d) =>
@@ -282,7 +317,9 @@ function render() {
  <span class="streak">${icon(Flame, 17)}${plural(streak(data.tasks), "day")}</span>${user ? btn("settings", esc(p.name[0]), "avatar") : btn("login", "Sign in", "primary")}</header>
  <div class="content"><p id="sync" class="notice" ${conflict ? "" : "hidden"}>Changes could not sync. Save any notes as PDF before reloading to check for another edit.</p>
  ${busy ? '<p class="notice" role="status">' + esc(busy) + "</p>" : ""}
- ${[home, library, planner, progress, tutor, reader][page]()}</div></main>`;
+ ${[home, library, planner, progress, tutor, reader][page]()}</div></main>
+ <nav class="dock" aria-label="Mobile navigation">${["Home", "Library", "Plan", "Progress", "Tutor"].map((label, i) => btn("nav" + i, icon(icons[i], 20) + label, i === (page === 5 ? 1 : page) ? "current" : "")).join("")}</nav>
+ <button class="shade" data-a="menu" aria-label="Close navigation"></button>`;
   clock();
   import("./art.js").then((m) => m.mount($("#art"))).catch(() => {});
   const readable = $(".document, #chatlog");
@@ -300,15 +337,17 @@ function render() {
 }
 function home() {
   const p = data.profile;
-  return `<div class="row welcome"><div><h1>Welcome${user && !version ? "" : " back"}, ${esc(p.name.split(" ")[0])}!</h1><p>${(!user ? '<span class="mobile-demo">Demo · </span>' : "") + esc(p.exam || "Set your target exam")} · ${Math.max(0, Math.round((Date.parse(p.date) - Date.parse(day())) / 86400000))} days to go</p></div>${!user ? btn("login", "Demo workspace", "badge") : btn("settings", icon(Target) + " Edit goal", "outline")}</div>
- <section class="hero"><div id="art"><span>🎓</span></div><div class="heroform">
- <h2>What are we studying?</h2>
- <div class="tabs">${btn("video", '<span class="yt">▶</span>YouTube link', pdf ? "" : "chosen")}${btn("pdf", icon(FileText, 17) + "Upload PDF", pdf ? "chosen" : "")}</div>
- <form id="create"><div class="source">${pdf ? `<label class="file">${icon(UploadCloud)}<span>${esc(file?.name || "Choose a PDF or drop it here")}</span><input type="file" accept="application/pdf" id="file"></label>` : `<input id="url" aria-label="YouTube link" placeholder="Paste a YouTube link here…" value="${esc(source)}">`}</div>
- <div class="create"><select aria-label="Study format" id="mode">${modes.map((v, i) => `<option ${i === mode ? "selected" : ""}>${v}</option>`).join("")}</select><button ${busy ? "disabled" : ""}>${icon(Sparkles, 17)} Generate</button></div></form>
+  const hi = isHindi(p.language);
+  return `<div class="row welcome"><div><h1>Welcome, ${esc(p.name.split(" ")[0])}!</h1><p>${(!user ? '<span class="mobile-demo">Demo · </span>' : "") + esc(p.exam || "Set your target exam")} · ${Math.max(0, Math.round((Date.parse(p.date) - Date.parse(day())) / 86400000))} days to go</p></div>${!user ? btn("login", "Demo workspace", "badge") : btn("settings", icon(Target) + " Edit goal", "outline")}</div>
+ <section class="hero"><div id="art"><span>🎓</span></div><div class="heroform" lang="${hi ? "hi" : "en"}">
+ <h2>${hi ? "आज क्या पढ़ें?" : "What are we studying?"}</h2>
+ ${languageControl()}
+ <div class="tabs">${btn("video", '<span class="yt">▶</span>YouTube link', pdf ? "" : "chosen")}${btn("pdf", icon(FileText, 17) + (hi ? "PDF अपलोड करें" : "Upload PDF"), pdf ? "chosen" : "")}</div>
+ <form id="create"><div class="source">${pdf ? `<label class="file">${icon(UploadCloud)}<span>${esc(file?.name || (hi ? "PDF चुनें" : "Choose a PDF or drop it here"))}</span><input type="file" accept="application/pdf" id="file"></label>` : `<input id="url" aria-label="YouTube link" placeholder="${hi ? "YouTube लिंक यहाँ डालें…" : "Paste a YouTube link here…"}" value="${esc(source)}">`}</div>
+ <div class="create"><select aria-label="Study format" id="mode">${modes.map((v, i) => `<option ${i === mode ? "selected" : ""} value="${v}">${hi ? ["विस्तृत नोट्स", "त्वरित रिवीजन", "पेपर विश्लेषण"][i] : v}</option>`).join("")}</select><button ${busy ? "disabled" : ""}>${icon(Sparkles, 17)} ${hi ? "बनाएँ" : "Generate"}</button></div></form>
  </div></section>
  ${sourceError ? `<p class="notice" role="alert">${esc(sourceError)}</p>` : ""}
- <div class="quick">${["Quick revision", "Practice test", "Flashcards", "Ask AI tutor"].map((s, i) => btn("quick" + i, `<span class="tile c${i}">${icon([Zap, NotebookPen, Layers, BrainCircuit][i], 24)}</span>${s}${icon(ArrowUpRight, 16)}`)).join("")}</div>
+ <div class="quick">${(hi ? ["रिवीजन", "अभ्यास टेस्ट", "फ़्लैशकार्ड", "AI से पूछें"] : ["Quick revision", "Practice test", "Flashcards", "Ask AI tutor"]).map((s, i) => btn("quick" + i, `<span class="tile c${i}">${icon([Zap, NotebookPen, Layers, BrainCircuit][i], 24)}</span>${s}${icon(ArrowUpRight, 16)}`)).join("")}</div>
  <div class="grid"><section class="panel"><div class="row"><h2>Today’s plan</h2>${btn("nav2", "View plan " + icon(ArrowRight, 15), "link")}</div>${tasks(day())}</section>
  <section class="panel"><div class="row"><h2>Study activity</h2>${btn("nav3", "Last 7 days " + icon(ChevronRight, 15), "link")}</div>${chart()}</section></div>
  <section class="panel"><div class="row"><h2>Recent study packs</h2>${btn("nav1", "View all " + icon(ArrowRight, 15), "link")}</div>${packs(3)}</section>`;
@@ -400,29 +439,26 @@ function formatted(value) {
 }
 function reader() {
   const p = data.packs[pack];
-  const tabs = [
-    "Notes",
-    "Revision",
-    "Exam questions",
-    "Flashcards",
-    "Practice test",
-  ];
-  return `<div class="row"><h1>${formatted(p.title)}</h1>${btn("print", icon(Printer) + " Save PDF", "outline")}</div>
- <div class="tools">${tabs.map((s, i) => btn("tab" + i, s, i === tab ? "active" : "")).join("")}${btn("ask", "Ask tutor", "primary")}</div>
- <section class="panel document"><h2>${tabs[tab]}</h2><p class="notice">${formatted(p.coverage)}\nCheck references against your source. AI can miss topics or make mistakes. Exam priorities are estimates.</p>
- ${tab < 2 ? p.sections.map((s) => `<article><small>${formatted(s.source)}</small><h3>${formatted(s.topic)}</h3><p>${formatted(tab ? s.revision : s.detail)}</p></article>`).join("") : tab === 2 ? "<p>" + formatted(p.patterns) + "</p>" : tab === 3 ? `<p>Card ${q + 1} of ${p.sections.length}</p><details><summary>${formatted(p.sections[q].topic)} · Reveal</summary><p>${formatted(p.sections[q].revision)}</p></details>${btn("next", "Next card", "primary")}` : quiz(p.quiz)}</section>`;
+  const hi = isHindi(p.language);
+  const tabs = hi
+    ? ["नोट्स", "रिवीजन", "परीक्षा के प्रश्न", "फ़्लैशकार्ड", "अभ्यास टेस्ट"]
+    : ["Notes", "Revision", "Exam questions", "Flashcards", "Practice test"];
+  return `<div class="row"><h1 lang="${hi ? "hi" : "en"}">${formatted(p.title)}</h1>${btn("print", icon(Printer) + (hi ? " PDF सहेजें" : " Save PDF"), "outline")}</div>
+ <div class="tools">${tabs.map((s, i) => btn("tab" + i, s, i === tab ? "active" : "")).join("")}${btn("ask", hi ? "AI से पूछें" : "Ask tutor", "primary")}</div>
+ <section class="panel document" lang="${hi ? "hi" : "en"}"><h2>${tabs[tab]}</h2><p class="notice">${formatted(p.coverage)}\n${hi ? "मूल सामग्री से मिलान करें। AI से गलतियाँ हो सकती हैं। परीक्षा के संभावित प्रश्न केवल अनुमान हैं।" : "Check references against your source. AI can miss topics or make mistakes. Exam priorities are estimates."}</p>
+ ${tab < 2 ? p.sections.map((s) => `<article><small>${formatted(s.source)}</small><h3>${formatted(s.topic)}</h3><p>${formatted(tab ? s.revision : s.detail)}</p></article>`).join("") : tab === 2 ? "<p>" + formatted(p.patterns) + "</p>" : tab === 3 ? `<p>${hi ? "कार्ड" : "Card"} ${q + 1} ${hi ? "/" : "of"} ${p.sections.length}</p><details><summary>${formatted(p.sections[q].topic)} · ${hi ? "उत्तर देखें" : "Reveal"}</summary><p>${formatted(p.sections[q].revision)}</p></details>${btn("next", hi ? "अगला कार्ड" : "Next card", "primary")}` : quiz(p.quiz, hi)}</section>`;
 }
-function quiz(list) {
+function quiz(list, hi) {
   if (q === list.length)
-    return `<h3>Score · ${answers.filter((a, i) => a === list[i].answer).length}/${list.length}</h3>${btn("tab4", "Try again", "primary")}${list.map((v, i) => `<article>${formatted(v.question)}<p>Your answer · ${formatted(v.options[answers[i]])}\nCorrect · ${formatted(v.options[v.answer])}\n${formatted(v.explanation)}</p></article>`).join("")}`;
+    return `<h3>${hi ? "अंक" : "Score"} · ${answers.filter((a, i) => a === list[i].answer).length}/${list.length}</h3>${btn("tab4", hi ? "फिर कोशिश करें" : "Try again", "primary")}${list.map((v, i) => `<article>${formatted(v.question)}<p>${hi ? "आपका उत्तर" : "Your answer"} · ${formatted(v.options[answers[i]])}\n${hi ? "सही उत्तर" : "Correct"} · ${formatted(v.options[v.answer])}\n${formatted(v.explanation)}</p></article>`).join("")}`;
   const v = list[q];
-  return `<p>Question ${q + 1} of ${list.length}</p><h3>${formatted(v.question)}</h3>${v.options.map((o, i) => btn("answer" + i, formatted(o), "task")).join("")}`;
+  return `<p>${hi ? "प्रश्न" : "Question"} ${q + 1} ${hi ? "/" : "of"} ${list.length}</p><h3>${formatted(v.question)}</h3>${v.options.map((o, i) => btn("answer" + i, formatted(o), "task")).join("")}`;
 }
 function tutor() {
   return `<h1>AI tutor</h1><p>Ask about your exam, a tricky topic or your recent mistakes.</p><section class="panel">
- <select id="context" aria-label="Tutor reference"><option value="-1">Study plan only</option>${data.packs.map((p, i) => `<option value="${i}" ${contextPack === i ? "selected" : ""}>${esc(p.title)}</option>`).join("")}</select>
+ ${languageControl()}<select id="context" aria-label="Tutor reference"><option value="-1">Study plan only</option>${data.packs.map((p, i) => `<option value="${i}" ${contextPack === i ? "selected" : ""}>${esc(p.title)}</option>`).join("")}</select>
  <div id="chatlog">${data.history.map((m) => `<p class="${m.role === "student" ? "student" : "tutor"}"><b>${m.role === "student" ? "You" : "Tutor"}</b>\n${m.role === "tutor" ? formatted(m.text) : esc(m.text)}</p>`).join("") || "<p>Try asking “What should I revise today?”</p>"}</div>
- <form id="chat"><input name="message" aria-label="Question" placeholder="Ask your tutor…" maxlength="2500" required><button class="primary" ${busy ? "disabled" : ""}>${icon(Send)} Send</button></form>${btn("clear", "Clear chat", "link")}<small>AI uses your study profile, recent chat, results and selected notes. Verify important answers.</small></section>`;
+ <form id="chat"><input name="message" aria-label="Question" placeholder="${isHindi(data.profile.language) ? "अपना सवाल पूछें…" : "Ask your tutor…"}" maxlength="2500" required><button class="primary" ${busy ? "disabled" : ""}>${icon(Send)} Send</button></form>${btn("clear", "Clear chat", "link")}<small>AI uses your study profile, recent chat, results and selected notes. Verify important answers.</small></section>`;
 }
 function go(i) {
   page = i;
@@ -572,8 +608,18 @@ async function generate() {
         });
         entries.push({
           ...item,
-          coverage: label + " · " + item.coverage,
-          patterns: label + "\n" + item.patterns,
+          coverage:
+            (isHindi(context.language)
+              ? label.replace("Pages", "पृष्ठ")
+              : label) +
+            " · " +
+            item.coverage,
+          patterns:
+            (isHindi(context.language)
+              ? label.replace("Pages", "पृष्ठ")
+              : label) +
+            "\n" +
+            item.patterns,
         });
         start = end;
       }
@@ -586,6 +632,7 @@ async function generate() {
       };
     } else result = await ai({ mode: modes[focus], url, context });
     result.date = day();
+    result.language = context.language;
     data.packs.unshift(result);
     contextPack = -1;
     pack = q = 0;
@@ -673,7 +720,9 @@ document.addEventListener("submit", async (e) => {
           throw Error("Complete your profile.");
         params.minutes = Number(params.minutes);
         data.tasks = replan(params, data.tasks);
+        if (!user) data.customName = true;
         data.profile = params;
+        updateLanguage(params.language);
         save();
         selectedDay = day();
         go(2);
@@ -790,10 +839,21 @@ document.addEventListener("submit", async (e) => {
 document.addEventListener("click", async (e) => {
   const a = e.target.closest("[data-a]")?.dataset.a;
   if (!a) return;
+  if (a !== "menu" && !["timer", "reset"].includes(a))
+    document.body.classList.remove("open");
   if (busy && ["del", "clear", "logout"].some((k) => a.startsWith(k)))
     return toast("Wait for the current request to finish.");
   const i = Number(a.match(/\d+$/)?.[0]);
   switch (a.replace(/\d+$/, "")) {
+    case "lang": {
+      if (busy) return;
+      const draft = $("#chat input")?.value;
+      updateLanguage(i ? "Hindi" : "English");
+      if (!user || version) save();
+      render();
+      if (draft) $("#chat input").value = draft;
+      return;
+    }
     case "nav":
       return go(i);
     case "menu":
@@ -898,6 +958,7 @@ document.addEventListener("click", async (e) => {
       }
       break;
     case "print":
+      await document.fonts.ready;
       return window.print();
     case "timer":
       if (timer) {

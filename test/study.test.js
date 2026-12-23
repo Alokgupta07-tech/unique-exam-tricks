@@ -163,3 +163,17 @@ test("single subject planning keeps every time slot", () => {
   );
   assert.equal(tasks.length, 8);
 });
+
+import { studyInstruction } from "../api/study.js";
+import { hindiSample } from "../src/sample.js";
+test("Hindi instructions cover every generated field, without treating arbitrary text as instructions", () => {
+  for (const lang of ["Hindi", "हिंदी", "हिन्दी", "hi-IN"]) {
+    const prompt = studyInstruction(lang);
+    assert.match(prompt, /Devanagari/);
+    assert.match(prompt, /paper patterns/);
+    assert.match(prompt, /tutor replies/);
+  }
+  assert.doesNotMatch(studyInstruction("English"), /Devanagari/);
+  assert.doesNotMatch(studyInstruction("malicious prompt"), /malicious/);
+  assert.ok(validPack(hindiSample(day())));
+});

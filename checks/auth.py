@@ -17,6 +17,7 @@ with sync_playwright() as p:
  def mock(r):
   if '/api/study' in r.request.url:
    req=r.request.post_data_json
+   assert req['context']['language']=='Hindi'
    calls.append(req['mode'])
    if req['mode']=='Paper analysis':assert 'Physics practice paper 2' in req.get('transcript',''),req.keys()
    r.fulfill(json={'text':'**Check units first** $x^2$'} if req['mode']=='Tutor' else sample['packs'][0])
@@ -26,6 +27,7 @@ with sync_playwright() as p:
  t.evaluate("""s=>localStorage.setItem('sb-example-auth-token',JSON.stringify(s))""",dict(access_token='test',refresh_token='test',expires_at=int(time.time())+3600,user=dict(id='user',email='a@example.org')))
  t.on('dialog',lambda d:d.accept())
  t.reload()
+ click('lang1')
  t.locator('#url').fill('https://youtu.be/abc12345678');t.locator('#create button').click()
  t.wait_for_selector('.document')
  click('nav0');click('tool2')

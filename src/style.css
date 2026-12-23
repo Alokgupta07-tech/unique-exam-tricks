@@ -880,3 +880,329 @@ body {
 #chatlog .katex {
   font-size: 1.06em;
 }
+
+:root {
+  font-family:
+    "Plus Jakarta Sans Variable", "Noto Sans Devanagari Variable", sans-serif;
+}
+:lang(hi),
+.langbar,
+.hero h2:lang(hi) {
+  letter-spacing: normal;
+}
+.langbar,
+.langbar div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.langbar {
+  font-size: 13px;
+  font-weight: 650;
+  margin: 15px 0 18px;
+  flex-wrap: wrap;
+}
+.langbar div {
+  gap: 2px;
+  padding: 3px;
+  background: #eef0ff;
+  border-radius: 13px;
+}
+.langbar button {
+  font-size: 14px;
+  min-width: 74px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  color: #3437ac;
+}
+.langbar button[aria-pressed="true"] {
+  background: var(--blue);
+  color: white;
+  box-shadow: 0 2px 6px #19196526;
+}
+.hero .langbar div {
+  background: #21269355;
+  border: 1px solid #ffffff40;
+}
+.hero .langbar button {
+  color: white;
+}
+.hero .langbar button[aria-pressed="true"] {
+  background: white;
+  color: #3538be;
+}
+.langbar button:hover:not([aria-pressed="true"]) {
+  background: #8288f24a;
+}
+.dock,
+.shade {
+  display: none;
+}
+.entry button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+}
+.entry button small {
+  flex: none;
+  margin-left: auto;
+}
+.entry button:last-child {
+  flex: none;
+}
+.document[lang="hi"] :is(h2, h3),
+.document[lang="hi"] {
+  letter-spacing: normal;
+  line-height: 1.65;
+}
+.document[lang="hi"] p {
+  font-size: 16px;
+}
+@media screen and (max-width: 960px) {
+  .open .shade {
+    display: block;
+    position: fixed;
+    inset: 64px 0 0;
+    background: #13193464;
+    border-radius: 0;
+    z-index: 4;
+  }
+  .open aside {
+    width: min(82vw, 300px);
+    overscroll-behavior: contain;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+  aside button,
+  header button,
+  dialog button,
+  .link,
+  .entry button,
+  .tools button,
+  .langbar button,
+  .tabs button,
+  .document summary {
+    min-height: 44px;
+  }
+  .menu,
+  .close {
+    min-width: 44px;
+  }
+  .dock {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 3;
+    background: white;
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -4px 20px #1e327008;
+    padding: 6px 3% calc(6px + env(safe-area-inset-bottom));
+  }
+  .dock button {
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11px;
+    min-height: 53px;
+    padding: 5px 1px;
+    color: #53617e;
+  }
+  .dock .current {
+    background: #ededff;
+    color: #373acb;
+  }
+  .content {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  html {
+    scroll-padding: 74px 0 95px;
+  }
+  #toast {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  input,
+  select,
+  dialog input,
+  .create select {
+    font-size: 16px;
+  }
+  dialog {
+    max-height: 90dvh;
+    padding: 20px;
+    overscroll-behavior: contain;
+  }
+  #chatlog {
+    max-height: 43dvh;
+  }
+  #chat input {
+    flex: 1;
+  }
+  #chat button {
+    flex: none;
+  }
+  .entry {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .entry button:first-child {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    justify-items: start;
+    gap: 5px 10px;
+  }
+  .entry button:first-child svg {
+    grid-row: span 2;
+  }
+  .entry button small {
+    grid-column: 2;
+    margin: 0;
+  }
+  .tools {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .tools button {
+    padding: 8px 4px;
+    font-size: 13px;
+  }
+  .tools button:not(.active, .primary) {
+    background: white;
+    border: 1px solid var(--line);
+  }
+}
+@media screen and (max-width: 740px) {
+  header {
+    padding: 0 3%;
+  }
+  .hero {
+    padding: 20px 16px;
+  }
+  .hero h2 {
+    min-height: 64px;
+    display: flex;
+    align-items: center;
+    line-height: 1.26;
+  }
+  #art {
+    height: 106px;
+    width: 40%;
+    top: -3px;
+    font-size: 66px;
+  }
+  .langbar {
+    justify-content: space-between;
+    gap: 5px;
+    margin: 12px 0;
+  }
+  .langbar button {
+    min-width: 65px;
+    padding: 6px 10px;
+  }
+  .tabs {
+    margin: 8px 0 11px;
+    gap: 19px;
+  }
+  .tabs button {
+    font-size: 14px;
+  }
+  .create {
+    gap: 8px;
+  }
+  .create button {
+    font-size: 14px;
+    padding: 0 14px;
+  }
+  .create :is(button, select) {
+    height: 48px;
+  }
+  .quick button {
+    font-size: 13px;
+    text-align: left;
+    justify-content: flex-start;
+    min-height: 62px;
+  }
+  .welcome {
+    margin-bottom: 18px;
+  }
+  .welcome p {
+    font-size: 13px;
+  }
+  .panel {
+    padding: 16px;
+  }
+  .task {
+    font-size: 14px;
+  }
+  .document p,
+  #chatlog p {
+    font-size: 16px;
+    line-height: 1.75;
+  }
+  .document h3 {
+    font-size: 18px;
+  }
+  .document .task {
+    padding: 14px 8px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    margin: 9px 0;
+  }
+  .content {
+    padding-top: 18px;
+  }
+  .grid,
+  .quick {
+    margin: 16px 0;
+    gap: 10px;
+  }
+  dialog label {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media screen and (max-width: 390px) {
+  .langbar {
+    font-size: 12px;
+  }
+  .langbar button {
+    min-width: 60px;
+    padding: 5px 7px;
+  }
+  .tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .create {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .create select {
+    flex: none;
+    width: 100%;
+  }
+  .quick button {
+    font-size: 12px;
+    gap: 6px;
+    padding: 9px 6px;
+  }
+  .tabs button {
+    font-size: 13px;
+  }
+  .streak {
+    display: none;
+  }
+  .entry button:last-child {
+    font-size: 0;
+    gap: 0;
+    min-width: 44px;
+  }
+  .panel {
+    padding: 13px;
+  }
+}
+@media screen and (max-height: 500px) {
+  .dock {
+    display: none;
+  }
+  .content {
+    padding-bottom: 28px;
+  }
+}

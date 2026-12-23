@@ -22,7 +22,7 @@ with sync_playwright() as p:
    calls.append(req['mode'])
    if req['mode']=='PDF review':
     assert req['pdf'].startswith("JVBER") and "P125" in req["context"]["outline"]
-    return r.fulfill(json={'audit':'Checked original pages','sections':[{**sample["packs"][0]["sections"][0],"topic":"Bonus topic"}]})
+    return r.fulfill(json={'audit':'Checked original pages','sections':[{**sample["packs"][0]["sections"][0],"topic":"Bonus topic","revision":"Important worked step"}]})
    if req['mode']=='Lecture review':return r.fulfill(json={'audit':'Checked timeline','sections':[]})
    if req['mode']=='Paper analysis':assert 'Physics practice paper 2' in req.get('transcript',''),req.keys()
    if req.get('tags'):
@@ -59,6 +59,8 @@ with sync_playwright() as p:
  t.locator('#auditFile').set_input_files(dict(name='test.pdf',mimeType='application/pdf',buffer=raw))
  t.get_by_text("Bonus topic",exact=True).first.wait_for()
  assert t.locator('.document article').count()==126
+ assert 'Important worked step' in t.locator('.document article').last.inner_text()
+ assert 'Important worked step' in t.locator('.sheet').text_content()
  click('ask');t.locator('#chat input').fill('Help');t.locator('#chat button').click()
  t.get_by_text('Check units first',exact=False).wait_for()
  t.locator('#chatlog .tutor .katex').first.wait_for()

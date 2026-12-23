@@ -5,8 +5,11 @@ import capture from "html2canvas";
 // and keep short topics together when they fit on the next page.
 function breaks(sheet) {
   const height = 945,
-    total = sheet.offsetHeight,
     top = sheet.getBoundingClientRect().top;
+  // Stop at the final content edge. Bottom padding alone can create a blank page.
+  const note = sheet.querySelector(".sheet-note");
+  const total = Math.ceil((note || sheet).getBoundingClientRect().bottom - top);
+  const last = note?.previousElementSibling;
   const spans = [];
   function protect(rect) {
     if (rect.height > 0 && rect.height < height)
@@ -30,6 +33,12 @@ function breaks(sheet) {
       });
     }
   }
+  if (last?.matches(".sheet-topic")) {
+    const start = last.getBoundingClientRect().top;
+    const bottom = note.getBoundingClientRect().bottom;
+    if (bottom - start < height / 3)
+      protect({ top: start, bottom, height: bottom - start });
+  }
   const walker = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   while (walker.nextNode()) {
@@ -39,7 +48,8 @@ function breaks(sheet) {
   spans.sort((a, b) => b[0] - a[0]);
   const edges = [0];
   for (let start = 0; start < total;) {
-    let end = Math.min(total, start + height);
+    // A4 leaves room for up to 965px above the footer on the last page.
+    let end = total - start <= 965 ? total : start + height;
     if (end < total)
       for (const [a, b] of spans) {
         if (a > start && a < end && b > end && end - a < height / 2) end = a;

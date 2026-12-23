@@ -572,6 +572,15 @@ function reader() {
   const list = drill || p.quiz;
   const starred = p.sections.filter((s) => s.starred).length;
   const sections = savedOnly ? p.sections.filter((s) => s.starred) : p.sections;
+  const supplementCount =
+    p.supplementCount ?? Number(p.pdfAudit?.match(/· (\d+)\./)?.[1] || 0);
+  const supplement = new Set(
+    p.sections.slice(p.sections.length - supplementCount),
+  );
+  const detail = (s) =>
+    supplement.has(s) && !s.detail.includes(s.revision)
+      ? s.detail + "\n\n" + s.revision
+      : s.detail;
   const label =
     tabs[tab] +
     (drill
@@ -588,8 +597,8 @@ function reader() {
  ${user && !busy && tab === 0 && !savedOnly && (p.pdfName || /\.pdf$/i.test(p.title)) && !(p.pdfSize > 3000000) && !p.pdfAudit ? `<button type="button" data-a="audit" class="outline">${hi ? "छूटे विषयों की जाँच करें" : "Check for missed topics"}</button><input hidden id="auditFile" type="file" accept="application/pdf">` : ""}
  ${p.pdfAudit ? `<p class="notice">${esc(p.pdfAudit)}</p>` : ""}
  <section class="panel document${data.largeType ? " large-type" : ""}" lang="${hi ? "hi" : "en"}"><div class="row"><h2>${label}</h2><div class="reader-actions"><button class="type-toggle" type="button" aria-label="${hi ? "बड़े अक्षर" : "Large text"}" aria-pressed="${!!data.largeType}" data-a="type">A<span>A</span></button>${tab < 2 && starred ? btn("saved", savedOnly ? (hi ? "सभी विषय" : "All topics") : icon(Bookmark, 16) + (hi ? "सहेजे गए" : "Saved") + " (" + starred + ")", "outline") : ""}</div></div><p class="notice">${formatted(p.coverage)}\n${hi ? "मूल सामग्री से मिलान करें। AI से गलतियाँ हो सकती हैं। परीक्षा के संभावित प्रश्न केवल अनुमान हैं।" : "Check references against your source. AI can miss topics or make mistakes. Exam priorities are estimates."}</p>
- ${tab < 2 ? sections.map((s) => `<article><div class="row"><small>${formatted(s.source)}</small>${btn("star" + p.sections.indexOf(s), icon(Bookmark, 16) + (s.starred ? (hi ? "सहेजा" : "Saved") : hi ? "सहेजें" : "Save topic"), s.starred ? "marked" : "link")}</div><h3>${formatted(s.topic)}</h3><p>${formatted(tab ? s.revision : s.detail)}</p></article>`).join("") : tab === 2 ? "<p>" + formatted(p.patterns) + "</p>" : tab === 3 ? flashcard(p, hi) : quiz(list, hi)}</section>
- ${studySheet({ ...p, sections, quiz: list }, tab, label, hi, formatted, answers)}`;
+ ${tab < 2 ? sections.map((s) => `<article><div class="row"><small>${formatted(s.source)}</small>${btn("star" + p.sections.indexOf(s), icon(Bookmark, 16) + (s.starred ? (hi ? "सहेजा" : "Saved") : hi ? "सहेजें" : "Save topic"), s.starred ? "marked" : "link")}</div><h3>${formatted(s.topic)}</h3><p>${formatted(tab ? s.revision : detail(s))}</p></article>`).join("") : tab === 2 ? "<p>" + formatted(p.patterns) + "</p>" : tab === 3 ? flashcard(p, hi) : quiz(list, hi)}</section>
+ ${studySheet({ ...p, sections: sections.map((s) => ({ ...s, detail: detail(s) })), quiz: list }, tab, label, hi, formatted, answers)}`;
 }
 function quiz(list, hi) {
   if (q === list.length)
@@ -975,6 +984,7 @@ async function auditPdf(input, p) {
     const added = review.sections.filter(
       (s) => !existing.has(s.topic.trim().toLowerCase()),
     );
+    p.supplementCount = added.length;
     p.sections.push(...added);
     p.pdfAudit =
       (hi ? "नए विषय" : "Supplementary topics") +

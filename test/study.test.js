@@ -87,7 +87,7 @@ test("mock verified session, quota, source and tutor boundaries", async (t) => {
     VITE_SUPABASE_ANON_KEY: "mock",
     GEMINI_API_KEY: "fake",
   });
-  let credit = true,
+  let attempts = 0, credit = true,
     verified = true,
     finishReason = "STOP",
     text = JSON.stringify(initial(true).packs[0]);
@@ -98,6 +98,8 @@ test("mock verified session, quota, source and tutor boundaries", async (t) => {
         email_confirmed_at: verified ? "yes" : null,
       });
     if (String(url).includes("rpc/take_credit")) return Response.json(credit);
+    attempts++;
+    if (attempts === 2) return Response.json({ candidates: [{finishReason:"MAX_TOKENS"}] });
     return Response.json({
       candidates: [{ finishReason, content: { parts: [{ text }] } }],
     });
@@ -109,6 +111,8 @@ test("mock verified session, quota, source and tutor boundaries", async (t) => {
         headers,
       );
   assert.equal((await run())[0], 200);
+  assert.equal((await run())[0], 200);
+  assert.equal(attempts, 3);
   text = "Tutor answer";
   assert.deepEqual(
     await call({ mode: "Tutor", message: "Explain this" }, headers),

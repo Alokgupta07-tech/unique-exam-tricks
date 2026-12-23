@@ -99,6 +99,7 @@ let user,
   answers = [],
   selectedDay = day(),
   busy = "",
+  sourceError = "",
   timer,
   remaining = 1500,
   until,
@@ -306,6 +307,7 @@ function home() {
  <form id="create"><div class="source">${pdf ? `<label class="file">${icon(UploadCloud)}<span>${esc(file?.name || "Choose a PDF or drop it here")}</span><input type="file" accept="application/pdf" id="file"></label>` : `<input id="url" aria-label="YouTube link" placeholder="Paste a YouTube link here…" value="${esc(source)}">`}</div>
  <div class="create"><select aria-label="Study format" id="mode">${modes.map((v, i) => `<option ${i === mode ? "selected" : ""}>${v}</option>`).join("")}</select><button ${busy ? "disabled" : ""}>${icon(Sparkles, 17)} Generate</button></div></form>
  </div></section>
+ ${sourceError ? `<p class="notice" role="alert">${esc(sourceError)}</p>` : ""}
  <div class="quick">${["Quick revision", "Practice test", "Flashcards", "Ask AI tutor"].map((s, i) => btn("quick" + i, `<span class="tile c${i}">${icon([Zap, NotebookPen, Layers, BrainCircuit][i], 24)}</span>${s}${icon(ArrowUpRight, 16)}`)).join("")}</div>
  <div class="grid"><section class="panel"><div class="row"><h2>Today’s plan</h2>${btn("nav2", "View plan " + icon(ArrowRight, 15), "link")}</div>${tasks(day())}</section>
  <section class="panel"><div class="row"><h2>Study activity</h2>${btn("nav3", "Last 7 days " + icon(ChevronRight, 15), "link")}</div>${chart()}</section></div>
@@ -475,6 +477,7 @@ async function generate() {
     context = { ...data.profile },
     input = pdf ? file : null,
     url = video(source);
+  sourceError = "";
   busy = "Reading your source…";
   render();
   try {
@@ -548,6 +551,9 @@ async function generate() {
     file = null;
     save();
     page = 5;
+  } catch (err) {
+    sourceError = err.message;
+    if (page !== 0) toast(sourceError);
   } finally {
     busy = "";
     render();
@@ -597,6 +603,7 @@ document.addEventListener("change", (e) => {
   if (el.id === "mode") mode = el.selectedIndex;
   if (el.id === "context") contextPack = Number(el.value);
   if (el.id === "file") {
+    sourceError = "";
     file = el.files[0];
     render();
   }

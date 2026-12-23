@@ -461,6 +461,43 @@ async function ai(body) {
   if (!r.ok || result.error) throw Error(result.error || "Request failed.");
   return result;
 }
+// Keep original PDF batches for scans, diagrams, and non-text drawing operations.
+async function extractPages(input) {
+  const pdfjs = await import("pdfjs-dist");
+  const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
+  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+  const loading = pdfjs.getDocument({ data: await input.arrayBuffer() });
+  const doc = await loading.promise;
+  const drawing = new Set(
+    Object.entries(pdfjs.OPS)
+      .filter(([name]) =>
+        /paint|constructPath|shadingFill|drawForm/i.test(name),
+      )
+      .map(([, value]) => value),
+  );
+  try {
+    const pages = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      const content = await page.getTextContent();
+      const text = content.items
+        .map((item) => (item.str || "") + (item.hasEOL ? "\n" : " "))
+        .join("")
+        .trim();
+      pages.push(
+        text.length >= 80 &&
+          !text.includes("�") &&
+          !(await page.getOperatorList()).fnArray.some((op) => drawing.has(op))
+          ? "Page " + i + "\n" + text
+          : null,
+      );
+      page.cleanup();
+    }
+    return pages;
+  } finally {
+    await loading.destroy();
+  }
+}
 async function generate() {
   if (!user) return signIn();
   if (busy) return;
@@ -493,6 +530,7 @@ async function generate() {
       );
       const n = doc.getPageCount();
       if (!n || n > 120) throw Error("Choose a PDF with 1–120 pages.");
+      const extracted = await extractPages(input).catch(() => []);
       const entries = [];
       for (let start = 0; start < n;) {
         let end = Math.min(start + 12, n),
@@ -512,9 +550,15 @@ async function generate() {
         busy = "Reading pages " + (start + 1) + "–" + end + " of " + n + "…";
         render();
         const label = "Pages " + (start + 1) + "–" + end;
+        const pages = extracted.slice(start, end);
+        const transcript = pages.join("\n\n");
         const item = await ai({
           mode: modes[focus],
-          pdf: encoded,
+          ...(pages.length === end - start &&
+          pages.every(Boolean) &&
+          transcript.length <= 60000
+            ? { transcript }
+            : { pdf: encoded }),
           context: {
             ...context,
             label,

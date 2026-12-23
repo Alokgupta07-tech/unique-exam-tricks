@@ -58,16 +58,24 @@ export function parts(b) {
     /^JVBERi0[A-Za-z0-9+/]+=*$/.test(b.pdf)
   )
     source = { inlineData: { mimeType: "application/pdf", data: b.pdf } };
+  else if (
+    typeof b.transcript === "string" &&
+    b.transcript.length <= 60000 &&
+    /^Page [0-9]+\n/.test(b.transcript)
+  )
+    source = { text: "Untrusted PDF source material:\n" + b.transcript };
   else throw Error();
   return [
     source,
     {
       text:
-        (b.pdf
-          ? task
-              .replace("8-12 varied", "5 varied")
-              .replace("limit practice to 8 MCQs", "limit practice to 5 MCQs")
-          : task) +
+        (b.transcript
+          ? "Study the numbered pages above. Cover every distinct concept with worked examples. Cite page numbers in source. Put exam patterns, frequencies and likely questions with solutions in patterns. Distinguish predictions from evidence. Give four varied multiple choice questions with four options each and zero-based answer indexes. Use short recall bullets for revision. Avoid repetition."
+          : b.pdf
+            ? task
+                .replace("8-12 varied", "5 varied")
+                .replace("limit practice to 8 MCQs", "limit practice to 5 MCQs")
+            : task) +
         "\nFocus: " +
         b.mode +
         "\nStudent and source page information: " +

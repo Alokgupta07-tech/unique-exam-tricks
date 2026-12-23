@@ -18,6 +18,7 @@ with sync_playwright() as p:
   if '/api/study' in r.request.url:
    req=r.request.post_data_json
    calls.append(req['mode'])
+   if req['mode']=='Paper analysis':assert 'Physics practice paper 2' in req.get('transcript',''),req.keys()
    r.fulfill(json={'text':'**Check units first** $x^2$'} if req['mode']=='Tutor' else sample['packs'][0])
   else:r.fulfill(json={'version':1,'data':sample})
  t.route('**/api/study',mock)
@@ -29,7 +30,7 @@ with sync_playwright() as p:
  t.wait_for_selector('.document')
  click('nav0');click('tool2')
  pdf=fitz.open()
- for i in range(13):pdf.new_page().insert_text((100,100),'Question '+str(i))
+ for i in range(13):pdf.new_page().insert_text((100,100),'Physics practice paper 2 - Newton laws: F = ma. Find force for acceleration 3 and mass 2. Question '+str(i))
  t.locator('#file').set_input_files(dict(name='test.pdf',mimeType='application/pdf',buffer=pdf.tobytes()))
  t.locator('#create button').click()
  t.wait_for_selector('.document')

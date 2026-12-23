@@ -177,7 +177,8 @@ async function boot() {
 }
 const passwordFields = (fresh) => `
 <label>${fresh ? "New password" : "Password"}<input required type="password" name="password" autocomplete="${fresh ? "new-password" : "current-password"}" ${fresh ? 'minlength="12" placeholder="12 or more characters"' : ""}></label>
-${fresh ? '<label>Confirm password<input required type="password" name="confirm" autocomplete="new-password"></label>' : ""}`;
+${fresh ? '<label>Confirm password<input required type="password" name="confirm" autocomplete="new-password"></label>' : ""}
+<label class="show-password"><input id="revealPassword" type="checkbox"> Show password${fresh ? "s" : ""}</label>`;
 function setPassword() {
   if (!user) return signIn();
   modal(`<h2>Set password</h2><p>Use this password next time you sign in as ${esc(user.email)}.</p>
@@ -558,6 +559,12 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("change", (e) => {
   const el = e.target;
+  if (el.id === "revealPassword") {
+    for (const field of el.form.querySelectorAll(
+      '[name="password"],[name="confirm"]',
+    ))
+      field.type = el.checked ? "text" : "password";
+  }
   if (el.id === "mode") mode = el.selectedIndex;
   if (el.id === "context") contextPack = Number(el.value);
   if (el.id === "file") {
@@ -651,7 +658,7 @@ document.addEventListener("submit", async (e) => {
               );
             if (code === "invalid_credentials")
               throw Error(
-                "Check your email and password. If you previously used a link, sign in by email to set your password.",
+                "Check your email and password. Include any +tag used when you registered. Use your study account password, not your email password.",
               );
             if (code === "email_not_confirmed")
               throw Error(

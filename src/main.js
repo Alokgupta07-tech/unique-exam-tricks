@@ -59,6 +59,12 @@ const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 const btn = (a, t, cl = "") =>
   `<button type="button" data-a="${a}" ${a === "menu" || a === "close" ? 'aria-label="' + a + '"' : ""} class="${cl}">${t}</button>`;
+// Capture the redirect type before Supabase consumes and clears the fragment.
+const recoveryReturn =
+  new URLSearchParams(location.hash.slice(1)).get("type") === "recovery";
+const expiredLink = [location.hash.slice(1), location.search].some(
+  (part) => new URLSearchParams(part).get("error_code") === "otp_expired",
+);
 const env = import.meta.env,
   db =
     env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
@@ -173,7 +179,13 @@ async function boot() {
   if (!user)
     data = JSON.parse(localStorage.getItem(demoKey) || "null") || initial(true);
   render();
-  if (user && !version) settings();
+  if (expiredLink || (recoveryReturn && !user)) {
+    window.history.replaceState(null, "", location.pathname);
+    if (!user) signIn("magic");
+    toast("That link expired or has already been used. Request a fresh link.");
+  } else if (user && recoveryReturn) {
+    setPassword();
+  } else if (user && !version) settings();
 }
 const passwordFields = (fresh) => `
 <label>${fresh ? "New password" : "Password"}<input required type="password" name="password" autocomplete="${fresh ? "new-password" : "current-password"}" ${fresh ? 'minlength="12" placeholder="12 or more characters"' : ""}></label>

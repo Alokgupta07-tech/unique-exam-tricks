@@ -127,6 +127,7 @@ dialog.addEventListener("close", () => {
 function modal(html) {
   dialog.innerHTML = btn("close", icon(X), "close") + html;
   dialog.showModal();
+  dialog.scrollTop = 0;
 }
 function save() {
   const copy = structuredClone(data);
@@ -323,7 +324,7 @@ function settings() {
   const field = (key, title, opts = 'required maxlength="120"') =>
     `<label>${title}<input name="${key}" value="${esc(p[key])}" ${opts}></label>`;
   modal(
-    `<h2>Personal study plan</h2><p>Changes replace upcoming tasks. Completed work is kept.</p><form id="profile">${field("name", "First name")}${field("exam", "Target exam")}${field("subjects", "Subjects, separated by commas")}${field("weak", "Topic needing extra practice", 'maxlength="100"')}${field("date", "Exam date", 'required type="date" min="' + day(1) + '" max="' + day(366) + '"')}${field("minutes", "Daily minutes", 'required type="number" min="15" max="720"')}${field("language", "Study language", 'required maxlength="120" list="languages"')}<datalist id="languages"><option value="English"><option value="Hindi">हिंदी</option></datalist><button class="primary">Build my plan ${icon(ArrowRight)}</button></form>`,
+    `<h2>Personal study plan</h2><p>Changes replace upcoming tasks. Completed work is kept.</p><form id="profile">${field("name", "First name")}${field("exam", "Target exam")}<label>Subjects, separated by commas<textarea name="subjects" required maxlength="120" rows="2">${esc(p.subjects)}</textarea></label>${field("weak", "Topic needing extra practice", 'maxlength="100"')}${field("date", "Exam date", 'required type="date" min="' + day(1) + '" max="' + day(366) + '"')}${field("minutes", "Daily minutes", 'required type="number" min="15" max="720"')}${field("language", "Study language", 'required maxlength="120" list="languages"')}<datalist id="languages"><option value="English"><option value="Hindi">हिंदी</option></datalist><button class="primary">Build my plan ${icon(ArrowRight)}</button></form>`,
   );
 }
 const shortDate = (d) =>
@@ -334,6 +335,7 @@ const shortDate = (d) =>
 const plural = (n, label) => n + " " + label + (n === 1 ? "" : "s");
 let mathReady, stopArt;
 function render() {
+  const sideScroll = $("aside")?.scrollTop || 0;
   const p = data.profile;
   app.innerHTML = `<aside><div class="brand"><span>${icon(GraduationCap, 27)}</span>Unique Exam<br>Tricks</div>
  <nav>${nav.map((n, i) => btn("nav" + i, icon(icons[i]) + n, i === page ? "active" : "")).join("")}</nav>
@@ -348,6 +350,8 @@ function render() {
  ${[home, library, planner, progress, tutor, reader][page]()}</div></main>
  <nav class="dock" aria-label="Mobile navigation">${["Home", "Library", "Plan", "Progress", "Tutor"].map((label, i) => btn("nav" + i, icon(icons[i], 20) + label, i === (page === 5 ? 1 : page) ? "current" : "")).join("")}</nav>
  <button class="shade" data-a="menu" aria-label="Close navigation"></button>`;
+  $("aside").scrollTop = sideScroll;
+  if (document.body.classList.contains("open")) toggleMenu(true);
   clock();
   if ($("#art") && !navigator.connection?.saveData)
     import("./art.js")
@@ -804,6 +808,7 @@ document.addEventListener("submit", async (e) => {
         Object.keys(params).forEach((k) => (params[k] = params[k].trim()));
         if (!params.name || !params.exam || !params.language)
           throw Error("Complete your profile.");
+        params.subjects = params.subjects.replace(/\r?\n/g, ", ");
         params.minutes = Number(params.minutes);
         data.tasks = replan(params, data.tasks);
         if (!user) data.customName = true;
@@ -919,14 +924,35 @@ document.addEventListener("submit", async (e) => {
         "beforeend",
         '<p role="alert" class="err">' + esc(err.message) + "</p>",
       );
+      dialog.scrollTop = dialog.scrollHeight;
     } else toast(err.message);
   }
 });
+function toggleMenu(open) {
+  document.body.classList.toggle("open", open);
+  $(".menu")?.setAttribute("aria-expanded", String(open));
+  for (const element of document.querySelectorAll(
+    ".content,.dock,header button:not(.menu)",
+  ))
+    element.inert = open;
+  if (open) {
+    $("aside").scrollTop = 0;
+    $("aside button")?.focus({ preventScroll: true });
+  }
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.body.classList.contains("open")) {
+    toggleMenu(false);
+    $(".menu")?.focus({ preventScroll: true });
+  }
+});
+matchMedia("(max-width: 960px)").addEventListener("change", () =>
+  toggleMenu(false),
+);
 document.addEventListener("click", async (e) => {
   const a = e.target.closest("[data-a]")?.dataset.a;
   if (!a) return;
-  if (a !== "menu" && !["timer", "reset"].includes(a))
-    document.body.classList.remove("open");
+  if (a !== "menu" && !["timer", "reset"].includes(a)) toggleMenu(false);
   if (busy && ["del", "clear", "logout"].some((k) => a.startsWith(k)))
     return toast("Wait for the current request to finish.");
   const i = Number(a.match(/\d+$/)?.[0]);
@@ -943,7 +969,7 @@ document.addEventListener("click", async (e) => {
     case "nav":
       return go(i);
     case "menu":
-      document.body.classList.toggle("open");
+      toggleMenu(!document.body.classList.contains("open"));
       return;
     case "password":
       return setPassword();
@@ -1034,7 +1060,7 @@ document.addEventListener("click", async (e) => {
       const p = data.packs[pack];
       answers.push(i);
       q++;
-      if (innerWidth <= 960) $(".document")?.scrollIntoView();
+
       const list = drill || p.quiz;
       if (q === list.length) {
         const missed = list
@@ -1129,6 +1155,20 @@ document.addEventListener("click", async (e) => {
       }
   }
   render();
+  if (/^(answer|retry|next|tab|saved)/.test(a)) {
+    const target = /^(answer|retry)/.test(a)
+      ? $(".document h3")
+      : a === "next"
+        ? $(".document details")
+        : $(".tools");
+    if (
+      target &&
+      (target.getBoundingClientRect().top < (innerWidth <= 960 ? 74 : 8) ||
+        (/^(answer|retry|next)/.test(a) &&
+          target.getBoundingClientRect().bottom > innerHeight - 100))
+    )
+      target.scrollIntoView({ block: "start" });
+  }
 });
 boot().catch(
   () =>

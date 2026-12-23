@@ -1578,3 +1578,461 @@ body {
     min-width: 48px;
   }
 }
+
+/* Keep controls at their natural width and let variable content reflow. */
+@media screen {
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+  aside {
+    overscroll-behavior: contain;
+  }
+  aside > button,
+  aside nav button,
+  .focus,
+  .brand,
+  aside small,
+  .divider {
+    flex-shrink: 0;
+  }
+  aside > button,
+  aside nav button {
+    padding-inline: 9px;
+    gap: 9px;
+    min-height: 44px;
+  }
+  .welcome > div {
+    flex: 1 1 12rem;
+  }
+  .welcome button,
+  .row:not(.entry) > button,
+  header button,
+  .duration,
+  .goal small {
+    flex: none;
+    white-space: nowrap;
+  }
+  .row:not(.entry) {
+    flex-wrap: wrap;
+  }
+  .row > .link,
+  .outline,
+  .tools button,
+  .document button,
+  .close,
+  [data-a="clear"],
+  .entry button,
+  .task,
+  dialog button,
+  .tabs button {
+    min-height: 44px;
+  }
+  .avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+  }
+  .brand {
+    line-height: 1.25;
+    margin-inline: 4px;
+    font-size: 17px;
+    gap: 8px;
+  }
+  .quick {
+    grid-auto-rows: 1fr;
+  }
+  .quick button {
+    text-wrap: balance;
+    line-height: 1.4;
+  }
+  .quick button .tile {
+    flex-shrink: 0;
+  }
+  .create button,
+  .tabs button {
+    white-space: nowrap;
+    flex: none;
+  }
+  #art {
+    right: 0;
+  }
+  .file span {
+    min-width: 0;
+  }
+  #day {
+    width: auto;
+    min-height: 44px;
+  }
+  .task {
+    line-height: 1.45;
+  }
+  .task .duration,
+  .bars small {
+    font-variant-numeric: tabular-nums;
+  }
+  .bars small {
+    white-space: nowrap;
+  }
+  .entry button:first-child {
+    line-height: 1.5;
+  }
+  .entry button:first-child small {
+    white-space: nowrap;
+  }
+  .entry button:last-child {
+    min-width: 44px;
+  }
+  .entry,
+  .task {
+    padding-block: 12px;
+  }
+  .reader-title h1 {
+    flex: 1 1 18rem;
+  }
+  .document article .row small {
+    flex: 1 1 8rem;
+  }
+  .document article,
+  .document .task,
+  .document summary {
+    line-height: 1.65;
+  }
+  .document .task {
+    padding: 14px 12px;
+    margin: 9px 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .document .task:hover {
+    border-color: var(--blue);
+  }
+  .document .task:focus-visible {
+    outline-offset: 1px;
+  }
+  .document .row button {
+    padding-inline: 10px;
+  }
+  .document .row .outline {
+    white-space: normal;
+  }
+  .document details {
+    padding: 16px;
+  }
+  .document summary {
+    align-content: center;
+    min-height: 44px;
+  }
+  .document h3,
+  .document p,
+  #chatlog p {
+    min-width: 0;
+  }
+  /* Only the formula should pan, never the surrounding page or chat. */
+  :is(.document, #chatlog) :not(.katex-display) > .katex {
+    display: inline-block;
+    max-width: 100%;
+    overflow-x: auto;
+    vertical-align: middle;
+    padding-block: 2px;
+  }
+  :is(.document, #chatlog) .katex-display {
+    max-width: 100%;
+    margin-inline: 0;
+  }
+  #chatlog {
+    margin-block: 16px;
+    scroll-padding: 8px;
+  }
+  #chatlog p:first-child {
+    margin-top: 0;
+  }
+  #chatlog p:last-child {
+    margin-bottom: 0;
+  }
+  #context {
+    width: 100%;
+    max-width: 36rem;
+    text-overflow: ellipsis;
+  }
+  #chat input {
+    padding-inline: 12px;
+  }
+  #chat + button {
+    margin-block: 4px;
+  }
+  #chat ~ small {
+    display: block;
+  }
+  dialog {
+    max-height: 90dvh;
+    overscroll-behavior: contain;
+    scroll-padding: 14px;
+  }
+  dialog .close {
+    float: none;
+    position: absolute;
+    right: 10px;
+    top: 10px;
+    width: 44px;
+  }
+  dialog h2 {
+    padding-inline-end: 36px;
+    min-height: 30px;
+    line-height: 1.35;
+  }
+  dialog label {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  dialog input:not([type="checkbox"]) {
+    min-height: 44px;
+    width: 100%;
+  }
+  dialog .show-password {
+    min-height: 36px;
+  }
+  dialog .task {
+    align-items: flex-start;
+  }
+  dialog .task svg {
+    margin-top: 2px;
+  }
+  #toast {
+    width: max-content;
+    max-width: calc(100% - 28px);
+  }
+}
+@media screen and (min-width: 741px) and (max-width: 1310px) {
+  .quick button > svg {
+    display: none;
+  }
+  .quick button {
+    padding: 12px 9px;
+    gap: 7px;
+    font-size: 13px;
+  }
+  .quick .tile {
+    width: 35px;
+    height: 35px;
+  }
+}
+@media screen and (min-width: 961px) and (max-width: 1150px) {
+  :root {
+    --side: 218px;
+  }
+  aside {
+    padding-inline: 12px;
+  }
+  .quick,
+  .grid {
+    gap: 10px;
+  }
+  .grid .task .tile {
+    display: none;
+  }
+}
+@media screen and (max-width: 960px) {
+  html:has(body.open) {
+    overflow: hidden;
+  }
+  .open aside {
+    max-height: calc(100dvh - 64px);
+  }
+  .open .shade {
+    width: 100%;
+    height: calc(100dvh - 64px);
+  }
+  .entry button:first-child {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .dock {
+    padding-inline: max(2%, env(safe-area-inset-left))
+      max(2%, env(safe-area-inset-right));
+  }
+  html {
+    scroll-padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  }
+  #chatlog {
+    max-height: 40dvh;
+  }
+  #chat,
+  .document button,
+  .task {
+    scroll-margin-block: 8px;
+  }
+  .content:has(#chat:focus-within) {
+    padding-bottom: calc(110px + env(safe-area-inset-bottom));
+  }
+}
+@media screen and (max-width: 740px) {
+  .reader-title h1 {
+    flex-basis: 100%;
+  }
+  .hero h2 {
+    text-wrap: balance;
+  }
+  .content .row > .link {
+    padding-inline: 0;
+  }
+  .content .panel .row {
+    row-gap: 4px;
+  }
+  .document .row > button {
+    margin-inline-start: auto;
+  }
+  .document details {
+    padding: 12px;
+  }
+  .document .task {
+    padding: 13px 10px;
+  }
+  #chatlog p {
+    padding: 12px;
+    margin-right: 3%;
+  }
+  #chatlog .student {
+    margin-left: 3%;
+  }
+  .task .duration {
+    font-size: 11px;
+  }
+  .entry button:first-child {
+    gap: 4px 8px;
+  }
+  .create select {
+    font-size: 16px;
+    padding-block: 6px;
+  }
+  .langbar button {
+    font-size: 14px;
+  }
+}
+@media screen and (max-width: 450px) {
+  .create {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .create select {
+    flex: none;
+    width: 100%;
+  }
+  .entry button:last-child {
+    font-size: 0;
+    gap: 0;
+  }
+  #chat {
+    gap: 6px;
+  }
+  #chat button {
+    gap: 5px;
+    padding-inline: 10px;
+  }
+  .tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .quick button {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .quick .tile {
+    width: 30px;
+    height: 32px;
+  }
+}
+@media screen and (max-width: 360px) {
+  .quick button {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+  }
+  .hero {
+    padding-inline: 12px;
+  }
+  .langbar button {
+    padding-inline: 6px;
+  }
+  .tabs button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .task {
+    gap: 6px;
+  }
+  .task .duration svg {
+    display: none;
+  }
+  .bars small {
+    font-size: 9px;
+  }
+}
+@media screen and (max-height: 500px) and (max-width: 960px) {
+  html {
+    scroll-padding-bottom: 20px;
+  }
+  #toast {
+    bottom: 12px;
+  }
+  .content:has(#chat:focus-within) {
+    padding-bottom: 28px;
+  }
+}
+
+@media screen {
+  dialog textarea {
+    font: inherit;
+    font-size: 16px;
+    color: var(--ink);
+    width: 100%;
+    line-height: 1.45;
+    border: 1px solid #dfe4f0;
+    padding: 10px 14px;
+    border-radius: 11px;
+    resize: vertical;
+    min-height: 72px;
+    field-sizing: content;
+  }
+  .content > .row > .primary,
+  .document .primary {
+    min-height: 44px;
+  }
+  .orbit i:nth-child(2) {
+    right: 11%;
+  }
+  .document h3,
+  .document details {
+    scroll-margin-block-start: 12px;
+  }
+}
+@media screen and (max-height: 900px) {
+  aside {
+    padding-block: 14px;
+  }
+  .brand {
+    margin-bottom: 16px;
+  }
+  aside nav button,
+  aside > button {
+    padding-block: 9px;
+    margin-block: 0;
+  }
+  .divider {
+    margin-block: 12px;
+  }
+  .focus {
+    margin: 14px 0 6px;
+    padding: 12px;
+  }
+  .focus strong {
+    margin-block: 3px;
+  }
+}
+@media screen and (max-width: 740px) {
+  .orbit i:nth-child(2) {
+    right: 4%;
+  }
+  .document .row button {
+    max-width: 100%;
+  }
+  .hero .tabs button {
+    min-height: 44px;
+  }
+}

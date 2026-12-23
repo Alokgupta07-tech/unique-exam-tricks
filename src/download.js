@@ -1,0 +1,101 @@
+import { PDFDocument } from "pdf-lib";
+import capture from "html2canvas";
+
+// Measure after font loading. Protect glyphs and equations at page boundaries,
+// and keep short topics together when they fit on the next page.
+function breaks(sheet) {
+  const height = 945,
+    total = sheet.offsetHeight,
+    top = sheet.getBoundingClientRect().top;
+  const spans = [];
+  function protect(rect) {
+    if (rect.height > 0 && rect.height < height)
+      spans.push([Math.floor(rect.top - top), Math.ceil(rect.bottom - top)]);
+  }
+  for (const block of sheet.querySelectorAll(
+    ".sheet-summary,.sheet-head,.sheet-topic,.sheet-note,.katex,li,h2,h4",
+  ))
+    protect(block.getBoundingClientRect());
+  const walker = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  while (walker.nextNode()) {
+    range.selectNodeContents(walker.currentNode);
+    for (const r of range.getClientRects()) protect(r);
+  }
+  spans.sort((a, b) => b[0] - a[0]);
+  const edges = [0];
+  for (let start = 0; start < total;) {
+    let end = Math.min(total, start + height);
+    if (end < total)
+      for (const [a, b] of spans) {
+        if (a > start && a < end && b > end) end = a;
+      }
+    edges.push(end);
+    start = end;
+  }
+  return edges;
+}
+
+export async function download(sheet, title, onProgress) {
+  sheet.classList.add("exporting");
+  sheet.setAttribute("aria-hidden", "true");
+  document.body.append(sheet);
+  try {
+    sheet.getBoundingClientRect();
+    await document.fonts.ready;
+    for (const el of sheet.querySelectorAll(".katex")) {
+      const available = el.closest("p,li,h3,h4,article")?.clientWidth || 630;
+      if (el.scrollWidth > available)
+        el.style.fontSize = available / el.scrollWidth + "em";
+    }
+    const edges = breaks(sheet);
+    const pdf = await PDFDocument.create();
+    pdf.setTitle(title);
+    pdf.setCreator("Unique Exam Tricks");
+    for (let i = 1; i < edges.length; i++) {
+      onProgress(i, edges.length - 1);
+      const height = edges[i] - edges[i - 1];
+      // One bounded canvas at a time, even for long lectures on high-DPI phones.
+      const canvas = await capture(sheet, {
+        scale: 2,
+        width: 680,
+        height,
+        y: edges[i - 1],
+        logging: false,
+        backgroundColor: "#ffffff",
+      });
+      const blob = await new Promise((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.94),
+      );
+      canvas.width = canvas.height = 0;
+      const image = await pdf.embedJpg(await blob.arrayBuffer());
+      await image.embed();
+      const page = pdf.addPage([595.28, 841.89]);
+      const h = (height * 540) / 680;
+      page.drawImage(image, { x: 28, y: 810 - h, width: 540, height: h });
+      page.drawText("UNIQUE EXAM TRICKS", { x: 32, y: 20, size: 8 });
+      page.drawText(i + " / " + (edges.length - 1), { x: 522, y: 20, size: 9 });
+    }
+    const url = URL.createObjectURL(
+      new Blob([await pdf.save()], { type: "application/pdf" }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download =
+      (title
+        .replace(/[^\p{L}\p{N}\p{M}_ -]/gu, "")
+        .slice(0, 76)
+        .trim() || "Study notes") + ".pdf";
+    link.textContent = "Save PDF";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => {
+      link.remove();
+      URL.revokeObjectURL(url);
+    }, 120000);
+    return link;
+  } finally {
+    sheet.remove();
+  }
+}

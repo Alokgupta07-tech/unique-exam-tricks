@@ -1,8 +1,12 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-let renderer, scene, camera, stack, frame;
-export function mount(host) {
+let renderer, scene, camera, stack, frame, observer;
+export function stop() {
   cancelAnimationFrame(frame);
+  observer?.disconnect();
+}
+export function mount(host) {
+  stop();
   if (!host) return;
   if (!renderer) {
     const canvas = document.createElement("canvas");
@@ -35,7 +39,7 @@ export function mount(host) {
       return m;
     }
     const box = (a, b, c, r, ...rest) =>
-      mesh(new RoundedBoxGeometry(a, b, c, 4, r), ...rest);
+      mesh(new RoundedBoxGeometry(a, b, c, 2, r), ...rest);
     const ball = (r, ...rest) => mesh(new T.SphereGeometry(r, 24, 16), ...rest);
     const gold = 0xffab19;
     [0x28229e, 0xff623e, 0x428aff].forEach((color, i) => {
@@ -110,19 +114,42 @@ export function mount(host) {
   }
   host.replaceChildren(renderer.domElement);
   let tilt = 0,
+    target = 0,
     prev = 0;
-  host.parentElement.onpointermove = (e) =>
-    (tilt = (e.clientX / innerWidth - 0.5) * 0.4);
+  const panel = host.parentElement;
+  panel.onpointermove = (e) => {
+    const bounds = panel.getBoundingClientRect();
+    target = ((e.clientX - bounds.left) / bounds.width - 0.5) * 0.55;
+  };
+  panel.onpointerleave = () => (target = 0);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const step = matchMedia("(pointer:coarse)").matches ? 50 : 33;
   function tick(t) {
-    if (!host.isConnected) return;
+    if (!host.isConnected) {
+      observer.disconnect();
+      return;
+    }
     if (!reduced) frame = requestAnimationFrame(tick);
-    if (t && t - prev < 33) return;
-    if (host.getBoundingClientRect().bottom < 0) return;
+    if (t && t - prev < step) return;
     prev = t;
+    tilt += (target - tilt) * 0.13;
     stack.rotation.y = 0.04 + 0.13 * Math.sin(t / 1800) + tilt;
-    stack.position.y = 0.09 * Math.sin(t / 650);
+    stack.position.y = 0.07 * Math.sin(t / 650);
+    const lift = (1 - Math.cos(t / 1050)) * 0.5;
+    for (let i = 0; i < 3; i++) {
+      const book = stack.children[i];
+      book.position.y = -1.64 + i * 0.68 + (i - 1) * lift * 0.09;
+      book.rotation.y = [-0.18, 0.14, -0.08][i] + (i - 1) * lift * 0.16;
+    }
+    const cap = stack.children[3];
+    cap.position.y = 0.82 + lift * 0.27;
+    cap.rotation.y = -0.32 + 0.18 * Math.sin(t / 1300);
+    cap.rotation.z = -0.12 + 0.08 * Math.sin(t / 810);
     renderer.render(scene, camera);
   }
-  tick(0);
+  observer = new IntersectionObserver(([entry]) => {
+    cancelAnimationFrame(frame);
+    if (entry.isIntersecting) tick(reduced ? 0 : performance.now());
+  });
+  observer.observe(host);
 }

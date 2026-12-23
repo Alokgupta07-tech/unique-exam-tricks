@@ -5,8 +5,10 @@ A personal exam workspace for students. Build a daily plan from an exam date, av
 Students can switch between English and हिंदी on the dashboard or in the tutor. The choice applies to new study packs and tutor responses. Saved packs keep their original language. On phones, use the bottom navigation for the five main views and the menu for the timer and preferences.
 
 ## Try the demo
+ 
+The ZIP includes a prebuilt demo in `dist`. From the extracted project folder, run `python -m http.server 8765 --bind 127.0.0.1 -d dist` and visit http://127.0.0.1:8765. On Windows you can use `py` in place of `python`. Rebuild after configuring hosted services.
 
-Use Node 24. Run `npm ci`, then `npm run dev`. No credentials are required for the demo. Open **Practice test** and select the included electrostatics lesson. Complete a quiz, check **Progress**, then open **My library → Electrostatics essentials → Notes → Save PDF** and choose Save as PDF in your browser's print dialog.
+Use Node 24. Run `npm ci`, then `npm run dev`. No credentials are required for the demo. Open **Practice test** and select the included electrostatics lesson. Complete a quiz, check **Progress**, then open **My library → Electrostatics essentials → Notes → Download PDF**.
 
 The demo contains fictional activity and stores changes on this browser. A real account starts separately. Generation and chat require a verified account and the server endpoint.
 
@@ -24,7 +26,7 @@ The demo contains fictional activity and stores changes on this browser. A real 
 | GEMINI_MODEL | Optional model override. Default is gemini-3.5-flash-lite. Must support generateContent, public YouTube URIs, PDFs and JSON output. |
 
 4. For the full local stack, use `npx vercel dev` with Vite as the framework. Plain Vite serves only the UI. For hosting, import this repository in Vercel, select Vite, use the repository root, build with `npm run build` and serve `dist`. The /api/study function needs a plan supporting the duration in vercel.json. Set environment values before building. Update the Supabase redirect list to match the final domain.
-5. Before public access, test both sign-in methods with separate accounts, cross-account isolation, a known short public lesson, a scanned paper, PDF printing, chat, refresh and logout. Compare notes against a human checklist for the source. Set provider budgets, anti-abuse controls and privacy/retention policies appropriate to your students.
+5. Before public access, test both sign-in methods with separate accounts, cross-account isolation, a known short public lesson, a scanned paper, PDF downloads, chat, refresh and logout. Compare notes against a human checklist for the source. Set provider budgets, anti-abuse controls and privacy/retention policies appropriate to your students.
 
 ## How it works
 
@@ -56,3 +58,11 @@ Optional Chromium checks require Python with Playwright and PyMuPDF plus a Playw
 Existing email-link users can choose **Set password** in the signed-in sidebar. On mobile, open the menu first. New users can create a password and verify their address using the confirmation email. Enable custom SMTP for public signups and recovery. Keep email confirmation enabled. For recovery, use **Forgot password? Email me a link**, sign in and set a new password. Google appears only when enabled by Supabase. Never store passwords in the study workspace.
 
 The optional `node checks/live.mjs` check requires production-like environment variables and makes real Gemini requests with sample data. It simulates the user and quota checks, so it does not test a student session.
+
+## Downloads and review
+
+Select **Download PDF** on Notes, Revision, Exam questions, Flashcards or Practice test. Export happens locally. The button shows page progress. A temporary **Save PDF** link offers a second tap if the browser blocks automatic downloads. Some mobile browsers may open a PDF viewer or ask for a save location. The direct export renders page images to preserve equations and Hindi shaping, so the body text is not searchable. Browser printing remains available through the browser menu for selectable text.
+
+Use **Save topic** in Notes or Revision, then **Saved** to review or export that subset. Library search matches pack titles and topic names. After a practice test, **Retry missed questions** creates a shorter drill with its own result. **Try again** starts the full test. Progress records both attempts. The daily bar tracks minutes from completed tasks.
+
+With the production demo served as described above, run `python checks/download.py` for direct PDF downloads, mobile touch, math, bookmarks, search and retries. The tests use demo data only.

@@ -44,6 +44,10 @@
   }
   .sheet {
     display: block;
+  }
+}
+@media all {
+  .sheet {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
     color: #192846;
@@ -210,4 +214,19 @@
   .sheet .katex-display > .katex {
     white-space: normal;
   }
+}
+
+.sheet.exporting {
+  display: block;
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  width: 680px;
+  background: white;
+  overflow-wrap: anywhere;
+  font-family:
+    "Plus Jakarta Sans Variable", "Noto Sans Devanagari Variable", sans-serif;
+}
+.sheet.exporting .katex-display {
+  overflow: visible;
 }

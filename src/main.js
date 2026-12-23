@@ -28,7 +28,9 @@ import {
   Layers,
   ArrowUpRight,
   ChevronRight,
-  Printer,
+  Download,
+  Bookmark,
+  Search,
   Trash2,
   Send,
   LogOut,
@@ -100,6 +102,9 @@ let user,
   tab = 0,
   q = 0,
   answers = [],
+  drill = null,
+  savedOnly = false,
+  exporting = false,
   selectedDay = day(),
   busy = "",
   sourceError = "",
@@ -126,7 +131,13 @@ function modal(html) {
 function save() {
   const copy = structuredClone(data);
   if (!user) {
-    localStorage.setItem(demoKey, JSON.stringify(copy));
+    try {
+      localStorage.setItem(demoKey, JSON.stringify(copy));
+    } catch {
+      toast(
+        "Browser storage unavailable. Demo changes will last until reload.",
+      );
+    }
     return;
   }
   saving = saving
@@ -181,7 +192,13 @@ async function boot() {
       location.reload();
   });
   if (!user)
-    data = JSON.parse(localStorage.getItem(demoKey) || "null") || initial(true);
+    try {
+      data =
+        JSON.parse(localStorage.getItem(demoKey) || "null") || initial(true);
+    } catch {
+      data = initial(true);
+      toast("Demo storage unavailable. Using a fresh sample.");
+    }
   if (!user && /^aa?rav$/i.test(data.profile.name) && !data.customName)
     data.profile.name = "Alok";
   if (
@@ -280,17 +297,25 @@ function languageControl() {
 function updateLanguage(lang) {
   data.profile.language = lang;
   if (!user) {
-    sessionStorage.setItem("pendingStudyLanguage", lang);
+    try {
+      sessionStorage.setItem("pendingStudyLanguage", lang);
+    } catch {
+      /* Private browsing can disable storage. */
+    }
     const pack = data.packs[0];
     if (
       pack &&
       ["Electrostatics essentials", "स्थिर वैद्युतिकी के मूल सिद्धांत"].includes(
         pack.title,
       )
-    )
+    ) {
       data.packs[0] = isHindi(lang)
         ? hindiSample(pack.date)
         : { ...initial(true).packs[0], date: pack.date };
+      data.packs[0].sections.forEach(
+        (s, i) => (s.starred = !!pack.sections[i]?.starred),
+      );
+    }
   }
 }
 function settings() {
@@ -307,7 +332,7 @@ const shortDate = (d) =>
     month: "short",
   });
 const plural = (n, label) => n + " " + label + (n === 1 ? "" : "s");
-let mathReady;
+let mathReady, stopArt;
 function render() {
   const p = data.profile;
   app.innerHTML = `<aside><div class="brand"><span>${icon(GraduationCap, 27)}</span>Unique Exam<br>Tricks</div>
@@ -324,7 +349,14 @@ function render() {
  <nav class="dock" aria-label="Mobile navigation">${["Home", "Library", "Plan", "Progress", "Tutor"].map((label, i) => btn("nav" + i, icon(icons[i], 20) + label, i === (page === 5 ? 1 : page) ? "current" : "")).join("")}</nav>
  <button class="shade" data-a="menu" aria-label="Close navigation"></button>`;
   clock();
-  import("./art.js").then((m) => m.mount($("#art"))).catch(() => {});
+  if ($("#art") && !navigator.connection?.saveData)
+    import("./art.js")
+      .then((m) => {
+        stopArt = m.stop;
+        m.mount($("#art"));
+      })
+      .catch(() => {});
+  else stopArt?.();
   const readable = $(".document, #chatlog");
   mathReady = null;
   if (
@@ -347,7 +379,7 @@ function home() {
   const p = data.profile;
   const hi = isHindi(p.language);
   return `<div class="row welcome"><div><h1>Welcome, ${esc(p.name.split(" ")[0])}!</h1><p>${(!user ? '<span class="mobile-demo">Demo · </span>' : "") + esc(p.exam || "Set your target exam")} · ${Math.max(0, Math.round((Date.parse(p.date) - Date.parse(day())) / 86400000))} days to go</p></div>${!user ? btn("login", "Demo workspace", "badge") : btn("settings", icon(Target) + " Edit goal", "outline")}</div>
- <section class="hero"><div id="art"><span>🎓</span></div><div class="heroform" lang="${hi ? "hi" : "en"}">
+ <section class="hero"><div id="art" aria-hidden="true"><span>🎓</span></div><div class="orbit" aria-hidden="true"><i>π</i><i>∑</i><i>√x</i></div><div class="heroform" lang="${hi ? "hi" : "en"}">
  <h2>${hi ? "आज क्या पढ़ें?" : "What are we studying?"}</h2>
  ${languageControl()}
  <div class="tabs">${btn("video", '<span class="yt">▶</span>YouTube link', pdf ? "" : "chosen")}${btn("pdf", icon(FileText, 17) + (hi ? "PDF अपलोड करें" : "Upload PDF"), pdf ? "chosen" : "")}</div>
@@ -356,9 +388,17 @@ function home() {
  </div></section>
  ${sourceError ? `<p class="notice" role="alert">${esc(sourceError)}</p>` : ""}
  <div class="quick">${(hi ? ["रिवीजन", "अभ्यास टेस्ट", "फ़्लैशकार्ड", "AI से पूछें"] : ["Quick revision", "Practice test", "Flashcards", "Ask AI tutor"]).map((s, i) => btn("quick" + i, `<span class="tile c${i}">${icon([Zap, NotebookPen, Layers, BrainCircuit][i], 24)}</span>${s}${icon(ArrowUpRight, 16)}`)).join("")}</div>
- <div class="grid"><section class="panel"><div class="row"><h2>Today’s plan</h2>${btn("nav2", "View plan " + icon(ArrowRight, 15), "link")}</div>${tasks(day())}</section>
+ <div class="grid"><section class="panel"><div class="row"><h2>Today’s plan</h2>${btn("nav2", "View plan " + icon(ArrowRight, 15), "link")}</div>${dailyGoal()}${tasks(day())}</section>
  <section class="panel"><div class="row"><h2>Study activity</h2>${btn("nav3", "Last 7 days " + icon(ChevronRight, 15), "link")}</div>${chart()}</section></div>
  <section class="panel"><div class="row"><h2>Recent study packs</h2>${btn("nav1", "View all " + icon(ArrowRight, 15), "link")}</div>${packs(3)}</section>`;
+}
+function dailyGoal() {
+  const today = data.tasks.filter((t) => t.date === day());
+  const goal = today.reduce((a, t) => a + t.minutes, 0);
+  const done = totals(today, day());
+  return goal
+    ? `<div class="goal"><progress aria-label="Minutes completed" max="${goal}" value="${done}"></progress><small>${done} / ${goal} min</small></div>`
+    : "";
 }
 function chart() {
   const a = Array.from({ length: 7 }, (_, i) => totals(data.tasks, day(i - 6))),
@@ -406,21 +446,28 @@ function planner() {
 function progress() {
   return `<h1>Progress</h1><p>${streak(data.tasks)} day streak · ${plural(data.tasks.filter((t) => t.done).length, "session")} complete</p><section class="panel"><h2>Last seven days</h2>${chart()}</section><section class="panel"><h2>Practice results</h2>${data.scores.map((s) => `<p>${shortDate(s.date)} · ${esc(s.title)} · ${s.score}/${s.total}<br>${esc(s.missed.join(" • "))}</p>`).join("") || "<p>Finish a test to track scores and questions to revisit.</p>"}</section>`;
 }
-function packs(limit) {
+function packs(limit, query = "") {
   return (
     data.packs
       .slice(0, limit)
-      .map(
-        (p, i) =>
-          `<div class="row entry">${btn("pack" + i, icon(BookOpen) + esc(p.title) + "<small>" + shortDate(p.date) + "</small>")}${btn("del" + i, icon(Trash2, 16) + " Delete")}</div>`,
+      .map((p, i) =>
+        ![p.title, ...p.sections.map((s) => s.topic)].some((text) =>
+          text.toLowerCase().includes(query),
+        )
+          ? ""
+          : `<div class="row entry">${btn("pack" + i, icon(BookOpen) + esc(p.title) + "<small>" + shortDate(p.date) + "</small>")}${btn("del" + i, icon(Trash2, 16) + " Delete")}</div>`,
       )
       .join("") ||
-    btn("nav0", "Generate your first pack " + icon(ArrowRight), "link")
+    (query
+      ? "<p>No matching packs. Try another topic.</p>"
+      : btn("nav0", "Generate your first pack " + icon(ArrowRight), "link"))
   );
 }
 function library() {
   return (
-    '<h1>My library</h1><p>Open a study pack to read, revise or practise.</p><section class="panel">' +
+    '<h1>My library</h1><p>Open a study pack to read, revise or practise.</p><label class="finder">' +
+    icon(Search) +
+    '<input id="find" type="search" aria-label="Search packs and topics" placeholder="Search packs and topics"></label><section id="results" aria-live="polite" class="panel">' +
     packs() +
     "</section>"
   );
@@ -432,9 +479,8 @@ function pick(i) {
     toast("Generate a study pack first.");
     return;
   }
-  tab = i;
   modal(
-    "<h2>Choose a study pack</h2>" +
+    `<h2 data-tab="${i}">Choose a study pack</h2>` +
       data.packs
         .map((p, k) => btn("choose" + k, icon(BookOpen) + esc(p.title), "task"))
         .join(""),
@@ -453,15 +499,29 @@ function reader() {
   const tabs = hi
     ? ["नोट्स", "रिवीजन", "परीक्षा के प्रश्न", "फ़्लैशकार्ड", "अभ्यास टेस्ट"]
     : ["Notes", "Revision", "Exam questions", "Flashcards", "Practice test"];
-  return `<div class="row"><h1 lang="${hi ? "hi" : "en"}">${formatted(p.title)}</h1>${btn("print", icon(Printer) + (hi ? " PDF सहेजें" : " Save PDF"), "outline")}</div>
+  const list = drill || p.quiz;
+  const starred = p.sections.filter((s) => s.starred).length;
+  const sections = savedOnly ? p.sections.filter((s) => s.starred) : p.sections;
+  const label =
+    tabs[tab] +
+    (drill
+      ? hi
+        ? " · गलत उत्तर"
+        : " · Retry"
+      : savedOnly
+        ? hi
+          ? " · सहेजे गए"
+          : " · Saved"
+        : "");
+  return `<div class="row reader-title"><h1 lang="${hi ? "hi" : "en"}">${formatted(p.title)}</h1>${btn("download", icon(Download) + (hi ? " PDF डाउनलोड करें" : " Download PDF"), "primary")}</div>
  <div class="tools">${tabs.map((s, i) => btn("tab" + i, s, i === tab ? "active" : "")).join("")}${btn("ask", hi ? "AI से पूछें" : "Ask tutor", "primary")}</div>
- <section class="panel document" lang="${hi ? "hi" : "en"}"><h2>${tabs[tab]}</h2><p class="notice">${formatted(p.coverage)}\n${hi ? "मूल सामग्री से मिलान करें। AI से गलतियाँ हो सकती हैं। परीक्षा के संभावित प्रश्न केवल अनुमान हैं।" : "Check references against your source. AI can miss topics or make mistakes. Exam priorities are estimates."}</p>
- ${tab < 2 ? p.sections.map((s) => `<article><small>${formatted(s.source)}</small><h3>${formatted(s.topic)}</h3><p>${formatted(tab ? s.revision : s.detail)}</p></article>`).join("") : tab === 2 ? "<p>" + formatted(p.patterns) + "</p>" : tab === 3 ? `<p>${hi ? "कार्ड" : "Card"} ${q + 1} ${hi ? "/" : "of"} ${p.sections.length}</p><details><summary>${formatted(p.sections[q].topic)} · ${hi ? "उत्तर देखें" : "Reveal"}</summary><p>${formatted(p.sections[q].revision)}</p></details>${btn("next", hi ? "अगला कार्ड" : "Next card", "primary")}` : quiz(p.quiz, hi)}</section>
- ${studySheet(p, tab, tabs[tab], hi, formatted, answers)}`;
+ <section class="panel document" lang="${hi ? "hi" : "en"}"><div class="row"><h2>${label}</h2>${tab < 2 && starred ? btn("saved", savedOnly ? (hi ? "सभी विषय" : "All topics") : icon(Bookmark, 16) + (hi ? "सहेजे गए" : "Saved") + " (" + starred + ")", "outline") : ""}</div><p class="notice">${formatted(p.coverage)}\n${hi ? "मूल सामग्री से मिलान करें। AI से गलतियाँ हो सकती हैं। परीक्षा के संभावित प्रश्न केवल अनुमान हैं।" : "Check references against your source. AI can miss topics or make mistakes. Exam priorities are estimates."}</p>
+ ${tab < 2 ? sections.map((s) => `<article><div class="row"><small>${formatted(s.source)}</small>${btn("star" + p.sections.indexOf(s), icon(Bookmark, 16) + (s.starred ? (hi ? "सहेजा" : "Saved") : hi ? "सहेजें" : "Save topic"), s.starred ? "marked" : "link")}</div><h3>${formatted(s.topic)}</h3><p>${formatted(tab ? s.revision : s.detail)}</p></article>`).join("") : tab === 2 ? "<p>" + formatted(p.patterns) + "</p>" : tab === 3 ? `<p>${hi ? "कार्ड" : "Card"} ${q + 1} ${hi ? "/" : "of"} ${p.sections.length}</p><details><summary>${formatted(p.sections[q].topic)} · ${hi ? "उत्तर देखें" : "Reveal"}</summary><p>${formatted(p.sections[q].revision)}</p></details>${btn("next", hi ? "अगला कार्ड" : "Next card", "primary")}` : quiz(list, hi)}</section>
+ ${studySheet({ ...p, sections, quiz: list }, tab, label, hi, formatted, answers)}`;
 }
 function quiz(list, hi) {
   if (q === list.length)
-    return `<h3>${hi ? "अंक" : "Score"} · ${answers.filter((a, i) => a === list[i].answer).length}/${list.length}</h3>${btn("tab4", hi ? "फिर कोशिश करें" : "Try again", "primary")}${list.map((v, i) => `<article>${formatted(v.question)}<p>${hi ? "आपका उत्तर" : "Your answer"} · ${formatted(v.options[answers[i]])}\n${hi ? "सही उत्तर" : "Correct"} · ${formatted(v.options[v.answer])}\n${formatted(v.explanation)}</p></article>`).join("")}`;
+    return `<h3>${hi ? "अंक" : "Score"} · ${answers.filter((a, i) => a === list[i].answer).length}/${list.length}</h3>${btn("tab4", hi ? "फिर कोशिश करें" : "Try again", "primary")}${list.some((v, i) => v.answer !== answers[i]) ? btn("retry", icon(RotateCcw) + (hi ? "गलत प्रश्न दोहराएँ" : "Retry missed questions"), "outline") : ""}${list.map((v, i) => `<article class="${v.answer === answers[i] ? "correct" : "missed"}">${formatted(v.question)}<p>${hi ? "आपका उत्तर" : "Your answer"} · ${formatted(v.options[answers[i]])}\n${hi ? "सही उत्तर" : "Correct"} · ${formatted(v.options[v.answer])}\n${formatted(v.explanation)}</p></article>`).join("")}`;
   const v = list[q];
   return `<p>${hi ? "प्रश्न" : "Question"} ${q + 1} ${hi ? "/" : "of"} ${list.length}</p><h3>${formatted(v.question)}</h3>${v.options.map((o, i) => btn("answer" + i, formatted(o), "task")).join("")}`;
 }
@@ -485,11 +545,18 @@ function clock() {
       .map((x) => String(x).padStart(2, "0"))
       .join(":");
 }
+function refreshTimer() {
+  clock();
+  const button = $('[data-a="timer"]');
+  if (button)
+    button.innerHTML =
+      icon(timer ? Pause : Play, 16) + (timer ? "Pause" : "Start");
+}
 function reset() {
   clearInterval(timer);
   timer = null;
   remaining = 1500;
-  render();
+  refreshTimer();
 }
 async function ai(body) {
   const { data: s } = await db.auth.getSession();
@@ -648,11 +715,14 @@ async function generate() {
     contextPack = -1;
     pack = q = 0;
     answers = [];
+    drill = null;
+    savedOnly = false;
     tab = focus;
     source = "";
     file = null;
     save();
     page = 5;
+    window.scrollTo(0, 0);
   } catch (err) {
     sourceError = err.message;
     if (page !== 0) toast(sourceError);
@@ -692,6 +762,11 @@ async function chat(message) {
   }
 }
 document.addEventListener("input", (e) => {
+  if (e.target.id === "find")
+    $("#results").innerHTML = packs(
+      undefined,
+      e.target.value.trim().toLowerCase(),
+    );
   if (e.target.id === "url") source = e.target.value;
 });
 document.addEventListener("change", (e) => {
@@ -897,9 +972,11 @@ document.addEventListener("click", async (e) => {
     case "settings":
       return settings();
     case "pdf":
+      sourceError = "";
       pdf = true;
       break;
     case "video":
+      sourceError = "";
       pdf = false;
       break;
     case "quick":
@@ -918,14 +995,34 @@ document.addEventListener("click", async (e) => {
       save();
       break;
     case "pack":
-      tab = 0;
-    // fall through
     case "choose":
+      tab = a.startsWith("choose") ? Number($("dialog h2").dataset.tab) : 0;
       pack = i;
+      drill = null;
+      savedOnly = false;
       q = 0;
       answers = [];
       return go(5);
+    case "star": {
+      const section = data.packs[pack].sections[i];
+      section.starred = !section.starred;
+      if (!data.packs[pack].sections.some((s) => s.starred)) savedOnly = false;
+      save();
+      break;
+    }
+    case "saved":
+      savedOnly = !savedOnly;
+      break;
+    case "retry":
+      drill = (drill || data.packs[pack].quiz).filter(
+        (v, j) => v.answer !== answers[j],
+      );
+      answers = [];
+      q = 0;
+      break;
     case "tab":
+      drill = null;
+      if (i >= 2) savedOnly = false;
       tab = i;
       q = 0;
       answers = [];
@@ -937,12 +1034,14 @@ document.addEventListener("click", async (e) => {
       const p = data.packs[pack];
       answers.push(i);
       q++;
-      if (q === p.quiz.length) {
-        const missed = p.quiz
+      if (innerWidth <= 960) $(".document")?.scrollIntoView();
+      const list = drill || p.quiz;
+      if (q === list.length) {
+        const missed = list
           .filter((v, j) => v.answer !== answers[j])
           .map((v) => v.question);
         data.scores.unshift({
-          title: p.title,
+          title: p.title + (drill ? " · Retry" : ""),
           date: day(),
           missed,
           score: q - missed.length,
@@ -968,11 +1067,43 @@ document.addEventListener("click", async (e) => {
         save();
       }
       break;
-    case "print":
-      await mathReady;
-      await document.fonts.ready;
-      if (!$(".sheet")) return;
-      return window.print();
+    case "download": {
+      if (exporting) return toast("PDF generation in progress…");
+      const sheet = $(".sheet"),
+        button = e.target.closest("button"),
+        old = button.innerHTML;
+      const hi = sheet.lang === "hi";
+      exporting = button.disabled = true;
+      button.textContent = hi ? "बन रहा है…" : "Preparing…";
+      try {
+        const [{ download }] = await Promise.all([
+          import("./download.js"),
+          mathReady,
+        ]);
+        if (!sheet.isConnected) return;
+        const link = await download(
+          sheet.cloneNode(true),
+          $(".sheet-title").textContent +
+            " - " +
+            $(".sheet-kind").textContent.split("/")[0],
+          (n, total) => (button.textContent = "PDF · " + n + " / " + total),
+        );
+        toast(hi ? "PDF तैयार है · " : "PDF ready · ");
+        if (hi) link.textContent = "PDF सहेजें";
+        $("#toast").append(link);
+      } catch (err) {
+        console.error(err);
+        toast(
+          hi
+            ? "PDF नहीं बन पाया। फिर प्रयास करें।"
+            : "Couldn’t create PDF. Please try again.",
+        );
+      } finally {
+        exporting = button.disabled = false;
+        button.innerHTML = old;
+      }
+      return;
+    }
     case "timer":
       if (timer) {
         clearInterval(timer);
@@ -988,7 +1119,7 @@ document.addEventListener("click", async (e) => {
           }
         }, 500);
       }
-      break;
+      return refreshTimer();
     case "reset":
       return reset();
     default:

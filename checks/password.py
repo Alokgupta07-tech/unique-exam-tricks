@@ -40,6 +40,11 @@ with sync_playwright() as playwright:
         page.locator("dialog form button").click()
     click("login")
     field("email",account["email"])
+    toggle = page.get_by_label("Show password",exact=True)
+    toggle.check()
+    assert page.locator('dialog [name="password"]').get_attribute('type')=="text"
+    toggle.uncheck()
+    assert page.locator('dialog [name="password"]').get_attribute('type')=="password"
     field("password","wrong")
     submit()
     page.get_by_text("Check your email and password.",exact=False).wait_for()

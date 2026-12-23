@@ -63,7 +63,11 @@ export function parts(b) {
     source,
     {
       text:
-        task +
+        (b.pdf
+          ? task
+              .replace("8-12 varied", "5 varied")
+              .replace("limit practice to 8 MCQs", "limit practice to 5 MCQs")
+          : task) +
         "\nFocus: " +
         b.mode +
         "\nStudent and source page information: " +
@@ -120,12 +124,24 @@ export default async function handler(req, res) {
           },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: instruction }] },
-            contents: [{ role: "user", parts: compact
-              ? [...input, { text: "Keep all source topics. Use concise solutions, combine related material, avoid repetition and provide exactly 4 MCQs instead of 8-12." }]
-              : input }],
+            contents: [
+              {
+                role: "user",
+                parts: compact
+                  ? [
+                      ...input,
+                      {
+                        text: "Keep all source topics. Use concise solutions, combine related material, avoid repetition and provide exactly 4 MCQs in total.",
+                      },
+                    ]
+                  : input,
+              },
+            ],
             generationConfig: {
-              maxOutputTokens: chat ? 4096 : 32000,
-              ...(chat ? {} : { responseJsonSchema: packSchema }),
+              maxOutputTokens: chat ? 4096 : compact ? 8192 : 32000,
+              ...(chat || (req.body.pdf && !compact)
+                ? {}
+                : { responseJsonSchema: packSchema }),
               responseMimeType: chat ? "text/plain" : "application/json",
             },
           }),
@@ -150,9 +166,30 @@ export default async function handler(req, res) {
           "AI request failed. Check public access, model limits and provider configuration.",
         );
       c = (await r.json()).candidates?.[0];
-      if (c?.finishReason === "STOP") break;
-      console.warn("Incomplete Gemini response", c?.finishReason || "no candidate");
-      if (chat || !["MAX_TOKENS", "OTHER", "MALFORMED_RESPONSE"].includes(c?.finishReason))
+      if (c?.finishReason === "STOP") {
+        if (!chat && !attempt && req.body.pdf) {
+          try {
+            const draft = JSON.parse(
+              c.content.parts
+                .filter((p) => !p.thought)
+                .map((p) => p.text)
+                .join(""),
+            );
+            if (draft?.sections?.length && !validPack(draft)) continue;
+          } catch {
+            continue;
+          }
+        }
+        break;
+      }
+      console.warn(
+        "Incomplete Gemini response",
+        c?.finishReason || "no candidate",
+      );
+      if (
+        chat ||
+        !["MAX_TOKENS", "OTHER", "MALFORMED_RESPONSE"].includes(c?.finishReason)
+      )
         break;
     }
     if (c?.finishReason !== "STOP")

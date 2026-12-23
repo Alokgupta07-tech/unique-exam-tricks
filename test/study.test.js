@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { day, video, plan, replan, streak, validPack, totals } from "../src/core.js";
+import {
+  day,
+  video,
+  plan,
+  replan,
+  streak,
+  validPack,
+  totals,
+} from "../src/core.js";
 import { initial } from "../src/sample.js";
 import handler, { parts } from "../api/study.js";
 import { PDFDocument } from "pdf-lib";
@@ -87,7 +95,8 @@ test("mock verified session, quota, source and tutor boundaries", async (t) => {
     VITE_SUPABASE_ANON_KEY: "mock",
     GEMINI_API_KEY: "fake",
   });
-  let attempts = 0, credit = true,
+  let attempts = 0,
+    credit = true,
     verified = true,
     finishReason = "STOP",
     text = JSON.stringify(initial(true).packs[0]);
@@ -99,7 +108,8 @@ test("mock verified session, quota, source and tutor boundaries", async (t) => {
       });
     if (String(url).includes("rpc/take_credit")) return Response.json(credit);
     attempts++;
-    if (attempts === 2) return Response.json({ candidates: [{finishReason:"MAX_TOKENS"}] });
+    if (attempts === 2)
+      return Response.json({ candidates: [{ finishReason: "MAX_TOKENS" }] });
     return Response.json({
       candidates: [{ finishReason, content: { parts: [{ text }] } }],
     });

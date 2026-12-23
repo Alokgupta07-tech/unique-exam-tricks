@@ -4,6 +4,7 @@ const lifetime = 7 * 86400000;
 export async function checkpoint(bytes, owner, mode, profile) {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const key = JSON.stringify([
+    "review-v2",
     owner,
     mode,
     profile.language,
@@ -46,8 +47,9 @@ export async function checkpoint(bytes, owner, mode, profile) {
   return {
     entries: saved?.entries || [],
     end: saved?.end || 0,
-    async write(entries, end) {
-      const state = { entries, end, expires: Date.now() + lifetime };
+    pending: saved?.pending,
+    async write(entries, end, pending) {
+      const state = { entries, end, pending, expires: Date.now() + lifetime };
       try {
         await access((store) => store.put(state, key));
         memory.delete(key);

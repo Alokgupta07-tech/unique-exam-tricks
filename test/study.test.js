@@ -304,3 +304,17 @@ test("PDF review requires both the source and a draft", () => {
   assert.throws(() => parts({ ...input, context: {} }));
   assert.throws(() => parts({ ...input, pdf: "invalid" }));
 });
+test("Automatic PDF review accepts large drafts and numbered transcripts", () => {
+  const input = {
+    mode: "PDF review",
+    transcript: "Page 1201\nExample",
+    draft: "a".repeat(80000),
+    context: { label: "Pages 1201–1202" },
+  };
+  const result = parts(input);
+  assert.match(result[0].text, /Page 1201/);
+  assert.ok(result[1].text.includes(input.draft));
+  assert.throws(() => parts({ ...input, draft: " " }));
+  assert.throws(() => parts({ ...input, transcript: "bad" }));
+  assert.throws(() => parts({ ...input, pdf: "JVBERi0xLjQ=" }));
+});

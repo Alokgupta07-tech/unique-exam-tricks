@@ -401,7 +401,8 @@ function home() {
  ${languageControl()}
  <div class="tabs">${btn("video", '<span class="yt">▶</span>YouTube link', pdf ? "" : "chosen")}${btn("pdf", icon(FileText, 17) + (hi ? "PDF अपलोड करें" : "Upload PDF"), pdf ? "chosen" : "")}</div>
  <form id="create"><div class="source">${pdf ? `<label class="file">${icon(UploadCloud)}<span>${esc(file?.name || (hi ? "PDF चुनें" : "Choose a PDF or drop it here"))}</span><input type="file" accept="application/pdf" id="file"></label>` : `<input id="url" aria-label="YouTube link" placeholder="${hi ? "YouTube लिंक यहाँ डालें…" : "Paste a YouTube link here…"}" value="${esc(source)}">`}</div>
- <div class="create"><select aria-label="Study format" id="mode">${modes.map((v, i) => `<option ${i === mode ? "selected" : ""} value="${v}">${hi ? ["विस्तृत नोट्स", "त्वरित रिवीजन", "पेपर विश्लेषण"][i] : v}</option>`).join("")}</select><button ${busy ? "disabled" : ""}>${icon(Sparkles, 17)} ${hi ? "बनाएँ" : "Generate"}</button></div></form>
+ <div class="create"><select aria-label="Study format" id="mode">${modes.map((v, i) => `<option ${i === mode ? "selected" : ""} value="${v}">${hi ? ["विस्तृत नोट्स", "त्वरित रिवीजन", "पेपर विश्लेषण"][i] : v}</option>`).join("")}</select><button ${busy ? "disabled" : ""}>${icon(Sparkles, 17)} ${hi ? "बनाएँ" : "Generate"}</button></div>
+ ${pdf ? `<small style="display:block;margin-top:10px;line-height:1.5;color:white">${hi ? "बनाएँ दबाने पर PDF और अध्ययन की प्राथमिकताएँ Gemini को भेजी जाएँगी। हर भाग के लिए 2 AI अनुरोध लगेंगे, जिनमें छूटे विषयों की जाँच शामिल है। केवल अधिकृत सामग्री साझा करें।" : "Generate sends your PDF and study preferences to Gemini. Each batch uses 2 AI requests, including an automatic check for missed topics. Only share material you have permission to use."}</small>` : ""}</form>
  </div></section>
  ${sourceError ? `<p class="notice" role="alert">${esc(sourceError)}</p>` : ""}
  <div class="quick">${(hi ? ["रिवीजन", "अभ्यास टेस्ट", "फ़्लैशकार्ड", "AI से पूछें"] : ["Quick revision", "Practice test", "Flashcards", "Ask AI tutor"]).map((s, i) => btn("quick" + i, `<span class="tile c${i}">${icon([Zap, NotebookPen, Layers, BrainCircuit][i], 24)}</span>${s}${icon(ArrowUpRight, 16)}`)).join("")}</div>
@@ -578,7 +579,7 @@ function reader() {
     p.sections.slice(p.sections.length - supplementCount),
   );
   const detail = (s) =>
-    supplement.has(s) && !s.detail.includes(s.revision)
+    (s.supplement || supplement.has(s)) && !s.detail.includes(s.revision)
       ? s.detail + "\n\n" + s.revision
       : s.detail;
   const label =
@@ -594,7 +595,7 @@ function reader() {
         : "");
   return `<div class="row reader-title"><h1 lang="${hi ? "hi" : "en"}">${formatted(p.title)}</h1>${btn("download", icon(Download) + (hi ? " PDF डाउनलोड करें" : " Download PDF"), "primary")}</div>
  <div class="tools">${tabs.map((s, i) => btn("tab" + i, s, i === tab ? "active" : "")).join("")}${btn("ask", hi ? "AI से पूछें" : "Ask tutor", "primary")}</div>
- ${user && !busy && tab === 0 && !savedOnly && (p.pdfName || /\.pdf$/i.test(p.title)) && !(p.pdfSize > 3000000) && !p.pdfAudit ? `<button type="button" data-a="audit" class="outline">${hi ? "छूटे विषयों की जाँच करें" : "Check for missed topics"}</button><input hidden id="auditFile" type="file" accept="application/pdf">` : ""}
+ ${user && !busy && tab === 0 && !savedOnly && (p.pdfName || /\.pdf$/i.test(p.title)) && !p.pdfAudit ? `<button type="button" data-a="audit" class="outline">${hi ? "छूटे विषयों की जाँच करें" : "Check for missed topics"}</button><input hidden id="auditFile" type="file" accept="application/pdf">` : ""}
  ${p.pdfAudit ? `<p class="notice">${esc(p.pdfAudit)}</p>` : ""}
  <section class="panel document${data.largeType ? " large-type" : ""}" lang="${hi ? "hi" : "en"}"><div class="row"><h2>${label}</h2><div class="reader-actions"><button class="type-toggle" type="button" aria-label="${hi ? "बड़े अक्षर" : "Large text"}" aria-pressed="${!!data.largeType}" data-a="type">A<span>A</span></button>${tab < 2 && starred ? btn("saved", savedOnly ? (hi ? "सभी विषय" : "All topics") : icon(Bookmark, 16) + (hi ? "सहेजे गए" : "Saved") + " (" + starred + ")", "outline") : ""}</div></div><p class="notice">${formatted(p.coverage)}\n${hi ? "मूल सामग्री से मिलान करें। AI से गलतियाँ हो सकती हैं। परीक्षा के संभावित प्रश्न केवल अनुमान हैं।" : "Check references against your source. AI can miss topics or make mistakes. Exam priorities are estimates."}</p>
  ${tab < 2 ? sections.map((s) => `<article><div class="row"><small>${formatted(s.source)}</small>${btn("star" + p.sections.indexOf(s), icon(Bookmark, 16) + (s.starred ? (hi ? "सहेजा" : "Saved") : hi ? "सहेजें" : "Save topic"), s.starred ? "marked" : "link")}</div><h3>${formatted(s.topic)}</h3><p>${formatted(tab ? s.revision : detail(s))}</p></article>`).join("") : tab === 2 ? "<p>" + formatted(p.patterns) + "</p>" : tab === 3 ? flashcard(p, hi) : quiz(list, hi)}</section>
@@ -676,6 +677,39 @@ async function pdfReader(input) {
   const pages = new Map();
   return {
     close: () => loading.destroy(),
+    // Flatten a single oversize scan instead of dropping it or sending an oversize request.
+    async flatten(index, PDFDocument) {
+      const page = await doc.getPage(index);
+      const original = page.getViewport({ scale: 1 });
+      const canvas = document.createElement("canvas");
+      try {
+        for (const size of [2600, 2000, 1600]) {
+          const viewport = page.getViewport({
+            scale: size / Math.max(original.width, original.height),
+          });
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          await page.render({
+            canvasContext: canvas.getContext("2d"),
+            viewport,
+          }).promise;
+          const copy = await PDFDocument.create();
+          const image = await copy.embedJpg(
+            canvas.toDataURL("image/jpeg", 0.86),
+          );
+          copy.addPage([original.width, original.height]).drawImage(image, {
+            width: original.width,
+            height: original.height,
+          });
+          const encoded = await copy.saveAsBase64();
+          if (encoded.length <= 3500000) return encoded;
+        }
+        throw Error("Unable to compress page " + index);
+      } finally {
+        canvas.width = canvas.height = 0;
+        page.cleanup();
+      }
+    },
     async read(offset, end) {
       for (const index of pages.keys()) if (index < offset) pages.delete(index);
       for (let i = offset + 1; i <= end; i++) {
@@ -707,6 +741,88 @@ async function pdfReader(input) {
     },
   };
 }
+async function pdfBatch(doc, reader, PDFDocument, start, n) {
+  let end = Math.min(start + 12, n),
+    encoded;
+  const extracted = reader ? await reader.read(start, end) : new Map();
+  const slice = () =>
+    Array.from(
+      { length: end - start },
+      (_, i) => extracted.get(start + i) || { tags: [], transcript: null },
+    );
+  // Bound dense papers by questions as well as bytes.
+  let count = 0;
+  for (let page = start; page < end; page++) {
+    const add = extracted.get(page)?.tags.length || 0;
+    if (count && count + add > 9) {
+      end = page;
+      break;
+    }
+    count += add;
+  }
+  // Text-only pages do not need a second PDF copy or base64 encoding.
+  const candidates = slice();
+  if (
+    candidates.length !== end - start ||
+    !candidates.every((p) => p.transcript) ||
+    candidates.map((p) => p.transcript).join("\n\n").length > 60000
+  )
+    do {
+      const part = await PDFDocument.create();
+      const pages = await part.copyPages(
+        doc,
+        Array.from({ length: end - start }, (_, i) => i + start),
+      );
+      pages.forEach((p) => part.addPage(p));
+      encoded = await part.saveAsBase64();
+      if (encoded.length <= 3500000) break;
+      if (end - start === 1 && reader) {
+        encoded = await reader.flatten(end, PDFDocument);
+        break;
+      }
+      if (end - start === 1)
+        throw Error(
+          "Page " + end + " is too large. Compress this PDF and retry.",
+        );
+      end = start + Math.floor((end - start) / 2);
+    } while (true);
+  const label = "Pages " + (start + 1) + "–" + end;
+  const batch = slice();
+  const tags = batch.flatMap((p) => p.tags);
+  const pages = batch.map((p) => p.transcript);
+  const transcript = pages.join("\n\n");
+  const source = encoded ? { pdf: encoded } : { transcript };
+  return { end, label, tags, source };
+}
+
+async function reviewBatch(batch, sections, language) {
+  const { label, source } = batch;
+  busy = isHindi(language)
+    ? label.replace("Pages", "पृष्ठ") + " · छूटे हुए विषय जाँचे जा रहे हैं…"
+    : label + " · Checking for missed topics…";
+  render();
+  const draft = sections
+    .map((s) => s.source + " · " + s.topic + " — " + s.detail)
+    .join("\n");
+  const review = await ai({
+    mode: "PDF review",
+    ...source,
+    draft,
+    context: { label, language },
+  });
+  // A familiar heading may contain a new worked example. Skip only duplicate content.
+  const key = (s) => s.detail.trim().replace(/\s+/g, " ").toLowerCase();
+  const seen = new Set(sections.map(key));
+  const added = review.sections
+    .filter((s) => {
+      if (seen.has(key(s))) return false;
+      seen.add(key(s));
+      return true;
+    })
+    .map((s) => ({ ...s, supplement: true }));
+  return { audit: review.audit, added };
+}
+
 async function generate() {
   if (!user) return signIn();
   if (busy) return;
@@ -714,6 +830,7 @@ async function generate() {
     return toast("Paste a valid public YouTube link.");
   if (pdf && !file) return toast("Choose a PDF first.");
   if (
+    !pdf &&
     !confirm(
       "Send this source and your study preferences to Google Gemini for analysis? Only use material you have permission to share.",
     )
@@ -726,6 +843,7 @@ async function generate() {
   sourceError = "";
   let progress,
     reader,
+    pendingReview = "",
     completed = 0,
     persisted = true;
   busy = "Reading your source…";
@@ -751,73 +869,29 @@ async function generate() {
       reader = await pdfReader(input).catch(() => null);
       const entries = progress.entries;
       for (let start = completed; start < n;) {
-        let end = Math.min(start + 12, n),
-          encoded;
-        const extracted = reader ? await reader.read(start, end) : new Map();
-        const slice = () =>
-          Array.from(
-            { length: end - start },
-            (_, i) =>
-              extracted.get(start + i) || { tags: [], transcript: null },
-          );
-        // Bound dense papers by questions as well as bytes.
-        let count = 0;
-        for (let page = start; page < end; page++) {
-          const add = extracted.get(page)?.tags.length || 0;
-          if (count && count + add > 9) {
-            end = page;
-            break;
-          }
-          count += add;
-        }
-        // Text-only pages do not need a second PDF copy or base64 encoding.
-        const candidates = slice();
-        if (
-          candidates.length !== end - start ||
-          !candidates.every((p) => p.transcript) ||
-          candidates.map((p) => p.transcript).join("\n\n").length > 60000
-        )
-          do {
-            const part = await PDFDocument.create();
-            const pages = await part.copyPages(
-              doc,
-              Array.from({ length: end - start }, (_, i) => i + start),
-            );
-            pages.forEach((p) => part.addPage(p));
-            encoded = await part.saveAsBase64();
-            if (encoded.length <= 4000000) break;
-            if (end - start === 1)
-              throw Error(
-                "Page " + end + " is too large. Compress this PDF and retry.",
-              );
-            end = start + Math.floor((end - start) / 2);
-          } while (true);
+        const batch = await pdfBatch(doc, reader, PDFDocument, start, n);
+        const { end, label, tags } = batch;
         busy = "Reading pages " + (start + 1) + "–" + end + " of " + n + "…";
         render();
-        const label = "Pages " + (start + 1) + "–" + end;
-        const batch = slice();
-        const tags = batch.flatMap((p) => p.tags);
-        const pages = batch.map((p) => p.transcript);
-        const transcript = pages.join("\n\n");
-        const item = await ai({
-          mode: modes[focus],
-          tags,
-          ...(pages.length === end - start &&
-          pages.every(Boolean) &&
-          transcript.length <= 60000
-            ? { transcript }
-            : { pdf: encoded }),
-          context: {
-            ...context,
-            label,
-            previousThemes: entries
-              .map((e) => e.patterns.slice(0, 650))
-              .join("\n")
-              .slice(-9000),
-            request:
-              "Use original page numbering. Compare patterns with previous batches if present.",
-          },
-        });
+        const draft =
+          progress.pending?.label === label ? progress.pending.item : null;
+        const item =
+          draft ||
+          (await ai({
+            mode: modes[focus],
+            tags,
+            ...batch.source,
+            context: {
+              ...context,
+              label,
+              previousThemes: entries
+                .map((e) => e.patterns.slice(0, 650))
+                .join("\n")
+                .slice(-9000),
+              request:
+                "Use original page numbering. Compare patterns with previous batches if present.",
+            },
+          }));
         const missing = missingQuestions(tags, item.sections);
         if (missing.length)
           throw Error(
@@ -825,6 +899,15 @@ async function generate() {
               missing.join(", ") +
               ". Retry these pages.",
           );
+        if (!draft)
+          persisted = await progress.write(entries, start, { label, item });
+        pendingReview = label;
+        const { audit: report, added } = await reviewBatch(
+          batch,
+          item.sections,
+          context.language,
+        );
+        pendingReview = "";
         const audit = tags.length
           ? isHindi(context.language)
             ? tags.length + " प्रश्नों के संदर्भ मिले"
@@ -834,6 +917,8 @@ async function generate() {
             : "Question numbering not automatically verified";
         entries.push({
           ...item,
+          sections: [...item.sections, ...added],
+          added: added.length,
           coverage:
             (isHindi(context.language)
               ? label.replace("Pages", "पृष्ठ")
@@ -841,7 +926,9 @@ async function generate() {
             " · " +
             audit +
             " · " +
-            item.coverage,
+            item.coverage +
+            " · " +
+            report,
           patterns:
             (isHindi(context.language)
               ? label.replace("Pages", "पृष्ठ")
@@ -854,6 +941,14 @@ async function generate() {
         start = end;
       }
       result = {
+        pdfAudit:
+          (isHindi(context.language)
+            ? n + " पृष्ठों की जाँच हुई। अतिरिक्त विषय: "
+            : "Checked " +
+              n +
+              " pages for missed topics. Additional topics: ") +
+          entries.reduce((sum, e) => sum + e.added, 0),
+        supplementCount: 0,
         pdfName: input.name,
         pdfSize: input.size,
         title: entries.length === 1 ? entries[0].title : input.name,
@@ -919,15 +1014,23 @@ async function generate() {
   } catch (err) {
     sourceError =
       err.message +
-      (completed
-        ? persisted
-          ? " Pages 1–" +
-            completed +
-            " saved on this device for seven days. Select the same file, format and language and press Generate to resume."
-          : " Pages 1–" +
-            completed +
-            " are in memory. Keep this tab open and press Generate to resume."
-        : "");
+      (pendingReview
+        ? " " +
+          pendingReview +
+          " draft " +
+          (persisted
+            ? "saved on this device for seven days. Select the same PDF and settings"
+            : "held in memory. Keep this tab open") +
+          " and press Generate to resume the review."
+        : completed
+          ? persisted
+            ? " Pages 1–" +
+              completed +
+              " saved on this device for seven days. Select the same file, format and language and press Generate to resume."
+            : " Pages 1–" +
+              completed +
+              " are in memory. Keep this tab open and press Generate to resume."
+          : "");
     if (page !== 0) toast(sourceError);
   } finally {
     progress?.close();
@@ -946,56 +1049,53 @@ async function auditPdf(input, p) {
     return toast(
       hi ? "मूल PDF चुनें।" : "Select the original PDF: " + (p.pdfName || p.title),
     );
-  if (input.size > 3000000)
-    return toast("This optional second pass supports PDFs up to 3 MB.");
-  busy = hi ? "PDF पढ़ी जा रही है…" : "Reading your PDF…";
-  try {
-    const encoded = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result.split(",")[1]);
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(input);
-    });
-    if (
-      !confirm(
-        hi
-          ? "मूल PDF और नोट्स की Gemini से जाँच करें? एक AI अनुरोध लगेगा।"
-          : "Send the original PDF and your notes to Gemini to check for omissions? Uses one AI request.",
-      )
+  if (input.size > 100 * 1024 * 1024)
+    return toast("Please use a PDF up to 100 MB.");
+  if (
+    !confirm(
+      hi
+        ? "मूल PDF और नोट्स Gemini को भेजें? हर भाग का एक AI अनुरोध लगेगा।"
+        : "Send the original PDF and saved notes to Gemini? Uses one review request per batch.",
     )
-      return;
-    busy = hi
-      ? "विषयों की जाँच हो रही है…"
-      : "Comparing the notes with the original PDF…";
-    render();
-    const outline = p.sections
-      .map((s) => s.source + " · " + s.topic + " — " + s.detail)
-      .join("\n");
-    if (outline.length > 55000)
-      throw Error("These notes are too long for a single review.");
-    const review = await ai({
-      mode: "PDF review",
-      pdf: encoded,
-      context: { outline, language: p.language },
-    });
-    const existing = new Set(
-      p.sections.map((x) => x.topic.trim().toLowerCase()),
-    );
-    const added = review.sections.filter(
-      (s) => !existing.has(s.topic.trim().toLowerCase()),
-    );
+  )
+    return;
+  busy = hi ? "PDF पढ़ी जा रही है…" : "Reading your PDF…";
+  let reader;
+  try {
+    const { PDFDocument } = await import("pdf-lib");
+    const doc = await PDFDocument.load(await input.arrayBuffer());
+    const n = doc.getPageCount();
+    reader = await pdfReader(input).catch(() => null);
+    const added = [],
+      reports = [];
+    for (let start = 0; start < n;) {
+      const batch = await pdfBatch(doc, reader, PDFDocument, start, n);
+      // Older packs have no batch boundaries. Prefer sections citing this range.
+      const relevant = p.sections.filter((s) => {
+        const range = s.source.match(/(\d+)(?:\s*[–-]\s*(\d+))?/);
+        return (
+          !range || (+range[1] <= batch.end && +(range[2] || range[1]) > start)
+        );
+      });
+      const review = await reviewBatch(
+        batch,
+        relevant.length ? relevant : p.sections,
+        p.language,
+      );
+      added.push(...review.added);
+      reports.push(batch.label + " · " + review.audit);
+      start = batch.end;
+    }
     p.supplementCount = added.length;
     p.sections.push(...added);
     p.pdfAudit =
-      (hi ? "नए विषय" : "Supplementary topics") +
-      " · " +
-      added.length +
-      ". " +
-      review.audit;
+      (hi ? "नए विषय" : "Supplementary topics") + " · " + added.length + ".";
+    p.coverage += "\n" + reports.join("\n");
     save();
   } catch (e) {
     toast(e.message);
   } finally {
+    await reader?.close().catch(() => {});
     busy = "";
     render();
   }

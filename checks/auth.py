@@ -15,19 +15,35 @@ with sync_playwright() as p:
   sample=t.evaluate("JSON.parse(localStorage.getItem('uet-demo-2'))")
  calls=[]
  batches=[]
+ reviews=[]
+ scans=[]
  def mock(r):
   if '/api/study' in r.request.url:
    req=r.request.post_data_json
    assert req['context']['language']=='Hindi'
    calls.append(req['mode'])
+   if req.get("pdf"):
+    import base64
+    doc=fitz.open(stream=base64.b64decode(req["pdf"]),filetype="pdf")
+    assert len(req["pdf"]) <= 3500000 and len(doc) == 1
+    scans.append((req["context"]["label"],req["mode"]))
+    if req["mode"]=="PDF review":
+     assert req["draft"]
+     return r.fulfill(json={"audit":"Scan checked","sections":[]})
+    return r.fulfill(json=sample['packs'][0])
    if req['mode']=='PDF review':
-    assert req['pdf'].startswith("JVBER") and "P125" in req["context"]["outline"]
-    return r.fulfill(json={'audit':'Checked original pages','sections':[{**sample["packs"][0]["sections"][0],"topic":"Bonus topic","revision":"Important worked step"}]})
+    label=req['context']['label']
+    reviews.append(label)
+    assert req.get('transcript','').startswith("Page ") and "P" in req["draft"]
+    if len(reviews)==2:return r.fulfill(status=503,json={"error":"Review unavailable."})
+    if label!='Pages 118–125':return r.fulfill(json={'audit':'Checked original pages','sections':[]})
+    assert 'P125' in req['draft']
+    return r.fulfill(json={'audit':'Checked original pages','sections':[{**sample["packs"][0]["sections"][0],"topic":"Bonus topic","detail":"Extended worked example","revision":"Important worked step"}]})
    if req['mode']=='Lecture review':return r.fulfill(json={'audit':'Checked timeline','sections':[]})
    if req['mode']=='Paper analysis':assert 'Physics practice paper 2' in req.get('transcript',''),req.keys()
    if req.get('tags'):
     batches.append(req["context"]["label"])
-    if len(batches)==2:return r.fulfill(status=503,json={"error":"Service unavailable."})
+
     base=sample['packs'][0]
     return r.fulfill(json={**base,'sections':[{**base['sections'][0],'source':tag} for tag in req['tags']]})
    r.fulfill(json={'text':'**Check units first** $x^2$'} if req['mode']=='Tutor' else sample['packs'][0])
@@ -52,11 +68,12 @@ with sync_playwright() as p:
  t.locator('#file').set_input_files(dict(name='test.pdf',mimeType='application/pdf',buffer=raw))
  t.locator('#create button').click()
  t.wait_for_selector('.document',timeout=30000)
- assert batches[:3]==['Pages 1–9','Pages 10–18','Pages 10–18'],batches
+ assert batches[:3]==['Pages 1–9','Pages 10–18','Pages 19–27'],batches
+ assert reviews==batches[:2]+batches[1:],reviews
  assert batches[-1]=='Pages 118–125',batches
  assert '118–125'  in t.locator('.document').inner_text()
- click('tab0');assert t.locator('.document article').count()==125
- t.locator('#auditFile').set_input_files(dict(name='test.pdf',mimeType='application/pdf',buffer=raw))
+ click('tab0');assert not t.locator('#auditFile').count()
+
  t.get_by_text("Bonus topic",exact=True).first.wait_for()
  assert t.locator('.document article').count()==126
  assert 'Important worked step' in t.locator('.document article').last.inner_text()
@@ -64,7 +81,23 @@ with sync_playwright() as p:
  click('ask');t.locator('#chat input').fill('Help');t.locator('#chat button').click()
  t.get_by_text('Check units first',exact=False).wait_for()
  t.locator('#chatlog .tutor .katex').first.wait_for()
- assert calls==['Detailed notes','Lecture review']+['Paper analysis']*15+['PDF review','Tutor'],calls
+ assert calls==['Detailed notes','Lecture review']+['Paper analysis','PDF review']*2+['PDF review']+['Paper analysis','PDF review']*12+['Tutor'],calls
+ # Force the single-page compression fallback for two oversized scans.
+ click('nav0');click('pdf')
+ t.locator('#mode').select_option(index=0)
+ scan=fitz.open()
+ for i in range(2):
+  src=fitz.open()
+  src.new_page(width=1200,height=1200).insert_text((60,60),"Newton laws, example %d" % i)
+  page=scan.new_page()
+  page.insert_image(page.rect,pixmap=src[0].get_pixmap())
+ payload=scan.tobytes(deflate=False)
+ assert len(payload)>6000000
+ t.locator('#file').set_input_files(dict(name='scans.pdf',mimeType='application/pdf',buffer=payload))
+ t.locator('#create button').click()
+ t.wait_for_selector('.document',timeout=30000)
+ assert scans==[(label,m) for label in ['Pages 1–1','Pages 2–2'] for m in ['Detailed notes','PDF review']],scans
+ assert 'Scan checked' in t.locator('.document').inner_text()
  t.wait_for_load_state("networkidle")
  t.unroute_all(behavior="wait")
  b.close()

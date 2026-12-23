@@ -80,6 +80,11 @@ with sync_playwright() as playwright:
     field("confirm","another synthetic value")
     submit()
     page.get_by_text("Password saved.",exact=False).wait_for()
+    # A signed-in user returning from the recovery redirect sees the password
+    # form even if they haven't created their study plan yet.
+    page.goto("http://127.0.0.1:8765/?test=recovery#type=recovery")
+    page.locator("form#password").wait_for()
+    assert not page.locator("form#profile").is_visible()
     assert not errors,errors
     assert calls.count("token")==2 and all(p in calls for p in ["signup","otp","user","workspaces"]),calls
     page.unroute_all(behavior="wait")

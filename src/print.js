@@ -85,11 +85,24 @@ export function studySheet(p, tab, label, hi, format, answers) {
       )
       .join("");
   }
+  // Collapse repeated batch labels in the print summary; retain warnings and full detail in the reader.
+  const ranges = [...p.coverage.matchAll(/^(?:Pages|पृष्ठ) (\d+)–(\d+) ·/gm)];
+  const coverage =
+    ranges.length > 2
+      ? tr("PDF pages ", "PDF पृष्ठ ") +
+        ranges[0][1] +
+        "–" +
+        ranges.at(-1)[2] +
+        tr(
+          " processed. See the study pack for individual batch reports and limitations.",
+          " संसाधित। हर भाग की रिपोर्ट और सीमाएँ स्टडी पैक में देखें।",
+        )
+      : p.coverage;
   return `<section class="sheet" lang="${hi ? "hi" : "en"}">
     <div class="sheet-top"><strong>Unique Exam Tricks</strong><span>${date}</span></div>
     <div class="sheet-kind">${label} <span> / </span> ${count} ${units}</div>
     <div class="sheet-title">${format(p.title)}</div>
-    <div class="sheet-summary"><b>${tr("Coverage", "पाठ का सार")}</b>${prose(p.coverage)}</div>
+    <div class="sheet-summary"><b>${tr("Coverage", "पाठ का सार")}</b>${prose(coverage) + (p.pdfAudit ? prose(p.pdfAudit) : "")}</div>
     ${content}
     <div class="sheet-note">${tr("AI-generated study aid. Check facts against the source. Exam priorities are estimates.", "AI से तैयार सामग्री का मूल स्रोत से मिलान करें। परीक्षा के संभावित प्रश्न केवल अनुमान हैं।")}</div>
     </section>`;

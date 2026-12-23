@@ -294,3 +294,13 @@ test("Overload is bounded, daily quotas and long retry delays stop immediately",
     assert.equal(calls, expected);
   }
 });
+test("PDF review requires both the source and a draft", () => {
+  const input = {
+    mode: "PDF review",
+    pdf: "JVBERi0xLjQ=",
+    context: { outline: "Page 1: Physics" },
+  };
+  assert.equal(parts(input)[0].inlineData.mimeType, "application/pdf");
+  assert.throws(() => parts({ ...input, context: {} }));
+  assert.throws(() => parts({ ...input, pdf: "invalid" }));
+});

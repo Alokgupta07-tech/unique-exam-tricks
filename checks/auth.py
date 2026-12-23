@@ -20,6 +20,9 @@ with sync_playwright() as p:
    req=r.request.post_data_json
    assert req['context']['language']=='Hindi'
    calls.append(req['mode'])
+   if req['mode']=='PDF review':
+    assert req['pdf'].startswith("JVBER") and "P125" in req["context"]["outline"]
+    return r.fulfill(json={'audit':'Checked original pages','sections':[{**sample["packs"][0]["sections"][0],"topic":"Bonus topic"}]})
    if req['mode']=='Lecture review':return r.fulfill(json={'audit':'Checked timeline','sections':[]})
    if req['mode']=='Paper analysis':assert 'Physics practice paper 2' in req.get('transcript',''),req.keys()
    if req.get('tags'):
@@ -53,10 +56,13 @@ with sync_playwright() as p:
  assert batches[-1]=='Pages 118–125',batches
  assert '118–125'  in t.locator('.document').inner_text()
  click('tab0');assert t.locator('.document article').count()==125
+ t.locator('#auditFile').set_input_files(dict(name='test.pdf',mimeType='application/pdf',buffer=raw))
+ t.get_by_text("Bonus topic",exact=True).first.wait_for()
+ assert t.locator('.document article').count()==126
  click('ask');t.locator('#chat input').fill('Help');t.locator('#chat button').click()
  t.get_by_text('Check units first',exact=False).wait_for()
  t.locator('#chatlog .tutor .katex').first.wait_for()
- assert calls==['Detailed notes','Lecture review']+['Paper analysis']*15+['Tutor'],calls
+ assert calls==['Detailed notes','Lecture review']+['Paper analysis']*15+['PDF review','Tutor'],calls
  t.wait_for_load_state("networkidle")
  t.unroute_all(behavior="wait")
  b.close()

@@ -585,6 +585,8 @@ function reader() {
         : "");
   return `<div class="row reader-title"><h1 lang="${hi ? "hi" : "en"}">${formatted(p.title)}</h1>${btn("download", icon(Download) + (hi ? " PDF डाउनलोड करें" : " Download PDF"), "primary")}</div>
  <div class="tools">${tabs.map((s, i) => btn("tab" + i, s, i === tab ? "active" : "")).join("")}${btn("ask", hi ? "AI से पूछें" : "Ask tutor", "primary")}</div>
+ ${user && !busy && tab === 0 && !savedOnly && (p.pdfName || /\.pdf$/i.test(p.title)) && !(p.pdfSize > 3000000) && !p.pdfAudit ? `<button type="button" data-a="audit" class="outline">${hi ? "छूटे विषयों की जाँच करें" : "Check for missed topics"}</button><input hidden id="auditFile" type="file" accept="application/pdf">` : ""}
+ ${p.pdfAudit ? `<p class="notice">${esc(p.pdfAudit)}</p>` : ""}
  <section class="panel document${data.largeType ? " large-type" : ""}" lang="${hi ? "hi" : "en"}"><div class="row"><h2>${label}</h2><div class="reader-actions"><button class="type-toggle" type="button" aria-label="${hi ? "बड़े अक्षर" : "Large text"}" aria-pressed="${!!data.largeType}" data-a="type">A<span>A</span></button>${tab < 2 && starred ? btn("saved", savedOnly ? (hi ? "सभी विषय" : "All topics") : icon(Bookmark, 16) + (hi ? "सहेजे गए" : "Saved") + " (" + starred + ")", "outline") : ""}</div></div><p class="notice">${formatted(p.coverage)}\n${hi ? "मूल सामग्री से मिलान करें। AI से गलतियाँ हो सकती हैं। परीक्षा के संभावित प्रश्न केवल अनुमान हैं।" : "Check references against your source. AI can miss topics or make mistakes. Exam priorities are estimates."}</p>
  ${tab < 2 ? sections.map((s) => `<article><div class="row"><small>${formatted(s.source)}</small>${btn("star" + p.sections.indexOf(s), icon(Bookmark, 16) + (s.starred ? (hi ? "सहेजा" : "Saved") : hi ? "सहेजें" : "Save topic"), s.starred ? "marked" : "link")}</div><h3>${formatted(s.topic)}</h3><p>${formatted(tab ? s.revision : s.detail)}</p></article>`).join("") : tab === 2 ? "<p>" + formatted(p.patterns) + "</p>" : tab === 3 ? flashcard(p, hi) : quiz(list, hi)}</section>
  ${studySheet({ ...p, sections, quiz: list }, tab, label, hi, formatted, answers)}`;
@@ -843,6 +845,8 @@ async function generate() {
         start = end;
       }
       result = {
+        pdfName: input.name,
+        pdfSize: input.size,
         title: entries.length === 1 ? entries[0].title : input.name,
         coverage: entries.map((x) => x.coverage).join("\n"),
         patterns: entries.map((x) => x.patterns).join("\n\n"),
@@ -923,6 +927,68 @@ async function generate() {
     render();
   }
 }
+async function auditPdf(input, p) {
+  if (busy || !p || !user) return;
+  const hi = isHindi(p.language);
+  if (
+    input.name !== (p.pdfName || p.title) ||
+    (p.pdfSize && input.size !== p.pdfSize)
+  )
+    return toast(
+      hi ? "मूल PDF चुनें।" : "Select the original PDF: " + (p.pdfName || p.title),
+    );
+  if (input.size > 3000000)
+    return toast("This optional second pass supports PDFs up to 3 MB.");
+  if (
+    !confirm(
+      hi
+        ? "मूल PDF और नोट्स की Gemini से जाँच करें? एक AI अनुरोध लगेगा।"
+        : "Send the original PDF and your notes to Gemini to check for omissions? Uses one AI request.",
+    )
+  )
+    return;
+  busy = hi
+    ? "विषयों की जाँच हो रही है…"
+    : "Comparing the notes with the original PDF…";
+  render();
+  try {
+    const encoded = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(",")[1]);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(input);
+    });
+    const outline = p.sections
+      .map((s) => s.source + " · " + s.topic + " — " + s.detail)
+      .join("\n");
+    if (outline.length > 55000)
+      throw Error("These notes are too long for a single review.");
+    const review = await ai({
+      mode: "PDF review",
+      pdf: encoded,
+      context: { outline, language: p.language },
+    });
+    const existing = new Set(
+      p.sections.map((x) => x.topic.trim().toLowerCase()),
+    );
+    const added = review.sections.filter(
+      (s) => !existing.has(s.topic.trim().toLowerCase()),
+    );
+    p.sections.push(...added);
+    p.pdfAudit =
+      (hi ? "नए विषय" : "Supplementary topics") +
+      " · " +
+      added.length +
+      ". " +
+      review.audit;
+    save();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    busy = "";
+    render();
+  }
+}
 async function chat(message) {
   if (!user) return signIn();
   if (busy || !message.trim()) return;
@@ -963,6 +1029,11 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("change", (e) => {
   const el = e.target;
+  if (el.id === "auditFile" && el.files[0]) {
+    const input = el.files[0];
+    el.value = "";
+    return auditPdf(input, data.packs[pack]);
+  }
   if (el.id === "revealPassword") {
     for (const field of el.form.querySelectorAll(
       '[name="password"],[name="confirm"]',
@@ -1304,6 +1375,8 @@ document.addEventListener("click", async (e) => {
         save();
       }
       break;
+    case "audit":
+      return $("#auditFile")?.click();
     case "download": {
       if (exporting) return toast("PDF generation in progress…");
       const sheet = $(".sheet"),

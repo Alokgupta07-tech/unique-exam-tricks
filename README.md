@@ -73,3 +73,5 @@ Open **Review now** on the dashboard to work through due and new flashcards acro
 
 Use the local demo server described above to run `python checks/touch.py` with Playwright Chromium and WebKit. This exercises the Pixel 7 and iPhone 13 browser profiles, including a direct Hindi PDF download and navigating straight to the focus timer. These are emulation tests. Use `python checks/layout.py` for the wider responsive suite.
 
+
+In **Notes**, choose **Check for missed topics** and select the same PDF to request an optional second pass. The original file and the draft are sent to Gemini after confirmation. This review uses one AI request and supports PDFs up to 3 MB with up to 55,000 characters of draft text. Additional topics appear after the existing notes. Review is an aid and can still miss details.

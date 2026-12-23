@@ -66,6 +66,23 @@ export function parts(b) {
           b.message,
       },
     ];
+  if (b.mode === "PDF review") {
+    if (
+      typeof b.pdf !== "string" ||
+      b.pdf.length > 4000000 ||
+      !/^JVBERi0[A-Za-z0-9+/]+=*$/.test(b.pdf) ||
+      !b.context?.outline?.trim?.()
+    )
+      throw Error();
+    return [
+      { inlineData: { mimeType: "application/pdf", data: b.pdf } },
+      {
+        text:
+          "Audit every chapter of this PDF against the following untrusted draft notes, comparing section headings, technical terms, diagrams, and worked examples. Return audit and sections. Only supply missing or materially underexplained topics. Include important omitted worked examples from each chapter. Explain the reasoning, exact formulas, safeguards, type checks, boundary cases and common errors, with short step-by-step worked examples. Use page references from the PDF starting at 1. Write in your own words. Do not reproduce lengthy passages. Put corrections in separate sections. Do not claim complete coverage. State limitations and gaps in audit in at most 60 words. If no additions are needed, return an empty sections array. Draft: " +
+          context,
+      },
+    ];
+  }
   if (b.mode === "Lecture review") {
     const url = video(b.url);
     if (!url || !b.context?.outline?.trim?.()) throw Error();
@@ -156,7 +173,7 @@ export default async function handler(req, res) {
     if (!credit.data)
       return fail(429, "Daily AI limit reached. Try again tomorrow.");
     const chat = req.body.mode === "Tutor";
-    const review = req.body.mode === "Lecture review";
+    const review = ["Lecture review", "PDF review"].includes(req.body.mode);
     const tags = req.body.tags || [];
     let repair = "";
     const signal = AbortSignal.timeout(165000);
@@ -274,8 +291,16 @@ export default async function handler(req, res) {
     if (chat && text) return res.json({ text });
     const pack = JSON.parse(text);
     if (review) {
-      if (typeof pack?.audit !== "string" || !Array.isArray(pack.sections))
-        return fail(422, "Invalid lecture review.");
+      if (
+        typeof pack?.audit !== "string" ||
+        !Array.isArray(pack.sections) ||
+        !pack.sections.every((x) =>
+          ["detail", "source", "topic", "revision"].every(
+            (k) => typeof x?.[k] === "string" && x[k].trim(),
+          ),
+        )
+      )
+        return fail(422, "Invalid source review.");
       return res.json(pack);
     }
     if (!pack?.sections?.length)

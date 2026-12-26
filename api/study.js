@@ -399,7 +399,7 @@ export default async function handler(req, res) {
       pack = checkedReview(reviewClip, pack);
       if (!pack)
         return fail(
-          422,
+          503,
           "One or more minutes could not be checked. Retry this lecture section.",
         );
     }

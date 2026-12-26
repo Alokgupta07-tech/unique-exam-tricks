@@ -88,3 +88,35 @@ export function playerDuration(url) {
     );
   });
 }
+
+// Split only a failed coverage check. Quota and authorization errors must
+// propagate without multiplying requests. Merge only after both halves pass.
+export async function reviewIntervals(clip, run, depth = 0) {
+  try {
+    return await run(clip);
+  } catch (error) {
+    if (
+      !clip ||
+      error.code !== "REVIEW_GAP" ||
+      depth >= 2 ||
+      clip.end - clip.start <= 60
+    )
+      throw error;
+    const mid =
+      clip.start + 60 * Math.floor((clip.end - clip.start + 59) / 120);
+    const first = await reviewIntervals(
+      { start: clip.start, end: mid },
+      run,
+      depth + 1,
+    );
+    const last = await reviewIntervals(
+      { start: mid, end: clip.end },
+      run,
+      depth + 1,
+    );
+    return {
+      audit: first.audit + "\n" + last.audit,
+      sections: [...first.sections, ...last.sections],
+    };
+  }
+}

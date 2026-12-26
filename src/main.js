@@ -1,4 +1,9 @@
-import { seconds, assembleLecture, playerDuration } from "./lecture.js";
+import {
+  seconds,
+  assembleLecture,
+  playerDuration,
+  reviewIntervals,
+} from "./lecture.js";
 import { checkpoint } from "./checkpoint.js";
 import {
   retryPdfStep,
@@ -664,6 +669,7 @@ async function ai(body) {
   }));
   if (!r.ok || result.error) {
     const error = Error(result.error || "Request failed.");
+    error.code = result.code;
     error.transient =
       r.status === 503 ||
       r.status === 504 ||
@@ -1057,20 +1063,35 @@ async function generate() {
             : "Checking the lecture for missed topics and examples…");
         render();
         try {
-          const review = await pdfAi({
-            clip,
-            mode: "Lecture review",
-            url,
-            context: {
-              label,
-              language: context.language,
-              focus: modes[focus],
-              outline: result.sections
-                .map((s) => [s.source, s.topic, s.detail.slice(0, 450)])
-                .map((x) => x.join(" • "))
-                .join("\n")
-                .slice(0, 42000),
-            },
+          const review = await reviewIntervals(clip, (interval) => {
+            const checkLabel =
+              interval === clip
+                ? label
+                : label +
+                  " · Checking " +
+                  interval.start +
+                  "–" +
+                  interval.end +
+                  " s";
+            if (interval !== clip) {
+              busy = checkLabel;
+              render();
+            }
+            return pdfAi({
+              clip: interval,
+              mode: "Lecture review",
+              url,
+              context: {
+                label: checkLabel,
+                language: context.language,
+                focus: modes[focus],
+                outline: result.sections
+                  .map((s) => [s.source, s.topic, s.detail.slice(0, 450)])
+                  .map((x) => x.join(" • "))
+                  .join("\n")
+                  .slice(0, 42000),
+              },
+            });
           });
           result = mergeLecture(result, review);
         } catch (error) {

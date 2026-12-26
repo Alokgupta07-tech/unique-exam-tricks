@@ -395,10 +395,17 @@ export default async function handler(req, res) {
     if (reviewClip) {
       pack = checkedReview(reviewClip, pack);
       if (!pack)
-        return fail(
-          503,
-          "One or more minutes could not be checked. Retry this lecture section.",
-        );
+        return res
+          .status(422)
+          .json({
+            code: "REVIEW_GAP",
+            error:
+              "Unverified lecture interval " +
+              reviewClip.start +
+              "–" +
+              reviewClip.end +
+              " seconds. Retry to finish checking it.",
+          });
     }
     if (review) {
       if (

@@ -134,3 +134,35 @@ test("billing help text does not suppress temporary Gemini backoff", () => {
   assert.equal(capacityDelay(reply, { message: "Billing is disabled" }), 0);
   assert.equal(capacityDelay(reply, { message: "limit: 0" }), 0);
 });
+
+import { reviewIntervals } from "../src/lecture.js";
+test("unverified clips split without gaps and never return half a review", async () => {
+  const clip = { start: 10674, end: 11564 };
+  const gap = Object.assign(Error("gap"), { code: "REVIEW_GAP" });
+  const result = await reviewIntervals(clip, async (c) => {
+    if (c.end - c.start > 300) throw gap;
+    return { audit: "ok", sections: [c] };
+  });
+  let cursor = clip.start;
+  for (const part of result.sections) {
+    assert.equal(part.start, cursor);
+    cursor = part.end;
+  }
+  assert.equal(cursor, clip.end);
+  await assert.rejects(
+    reviewIntervals(clip, async (c) => {
+      if (c.end === clip.end) throw gap;
+      return { audit: "ok", sections: [] };
+    }),
+    /gap/,
+  );
+  let calls = 0;
+  await assert.rejects(
+    reviewIntervals(clip, async () => {
+      calls++;
+      throw Error("quota");
+    }),
+    /quota/,
+  );
+  assert.equal(calls, 1);
+});

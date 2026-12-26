@@ -278,3 +278,58 @@ test("translated repairs require an in-range ID, source support and a full expla
   assert.equal(pack.sections.length, 1);
   assert.deepEqual(missingChapters([chapter], pack.sections), []);
 });
+
+import {
+  nextSlot,
+  countdown,
+  readLecture,
+  rememberLecture,
+} from "../src/lectureQueue.js";
+test("lecture pacing stops a fifth request in the same minute and slows after rate limits", () => {
+  const starts = [1000, 11000, 21000, 31000];
+  assert.equal(nextSlot({ starts }, 41000).wait, 20200);
+  assert.equal(nextSlot({ starts }, 61200).wait, 0);
+  assert.equal(
+    nextSlot({ starts: starts.slice(0, 2), slowUntil: 80000 }, 31000).wait,
+    30200,
+  );
+  assert.equal(nextSlot({ starts, until: 93000 }, 41000).wait, 52000);
+});
+test("countdown uses real elapsed time when background tabs throttle timers", async () => {
+  let now = 0;
+  const ticks = [];
+  await countdown(
+    60000,
+    (n) => ticks.push(n),
+    () => now,
+    async () => {
+      now += ticks.length === 1 ? 57000 : 1000;
+    },
+  );
+  assert.deepEqual(ticks, [60, 3, 2, 1]);
+});
+test("reload resumes only an active lecture from the same student and settings", () => {
+  let raw;
+  const old = globalThis.sessionStorage;
+  try {
+    globalThis.sessionStorage = {
+      getItem: () => raw,
+      setItem: (k, v) => (raw = v),
+      removeItem: () => (raw = null),
+    };
+    const profile = { language: "English" };
+    rememberLecture({
+      owner: "student",
+      profile: JSON.stringify(profile),
+      duration: 8882,
+      chapters: [],
+    });
+    assert.equal(readLecture("student", profile).duration, 8882);
+    assert.equal(readLecture("other", profile), undefined);
+    assert.equal(readLecture("student", {}), undefined);
+    rememberLecture(null);
+    assert.equal(readLecture("student", profile), undefined);
+  } finally {
+    globalThis.sessionStorage = old;
+  }
+});

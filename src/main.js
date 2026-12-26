@@ -1,4 +1,10 @@
 import {
+  scheduled,
+  countdown,
+  rememberLecture,
+  readLecture,
+} from "./lectureQueue.js";
+import {
   lectureSourceLabel,
   parseChapters,
   missingChapters,
@@ -249,6 +255,18 @@ async function boot() {
   } else if (user && recoveryReturn) {
     setPassword();
   } else if (user && !version) settings();
+  else if (
+    user &&
+    performance.getEntriesByType("navigation")[0]?.type === "reload"
+  ) {
+    const pending = readLecture(user.id, data.profile);
+    if (pending && video(pending.url) === pending.url) {
+      source = pending.url;
+      mode = 0;
+      pdf = false;
+      await generate(pending);
+    }
+  }
 }
 const passwordFields = (fresh) => `
 <label>${fresh ? "New password" : "Password"}<input required type="password" name="password" autocomplete="${fresh ? "new-password" : "current-password"}" ${fresh ? 'minlength="12" placeholder="12 or more characters"' : ""}></label>
@@ -689,31 +707,44 @@ async function ai(body) {
 function pdfAi(body) {
   const status = busy;
   const owner = user.id;
-  const retry = body.clip ? retryLecture : retryPdfStep;
-  return retry(
-    async () => {
-      if (user?.id !== owner) throw Error("Sign in again.");
-      if (busy !== status) {
-        busy = status;
-        render();
-      }
-      try {
-        return await ai(body);
-      } catch (error) {
-        if (body.clip && error instanceof TypeError) error.transient = true;
-        throw error;
-      }
-    },
-    (seconds) => {
-      busy =
-        body.context.label +
-        (isHindi(body.context.language)
-          ? " · Gemini व्यस्त है। " + seconds + " सेकंड में फिर कोशिश होगी…"
-          : " · Gemini is busy. Retrying automatically in " +
-            seconds +
-            " seconds…");
+  const run = async () => {
+    if (user?.id !== owner) throw Error("Sign in again.");
+    if (busy !== status) {
+      busy = status;
       render();
-    },
+    }
+    try {
+      return await ai(body);
+    } catch (error) {
+      if (body.clip && error instanceof TypeError) error.transient = true;
+      throw error;
+    }
+  };
+  const hi = isHindi(body.context.language);
+  const show = (seconds, retrying) => {
+    const stage = retrying
+      ? hi
+        ? "अस्थायी रुकावट · फिर शुरू होने में"
+        : "Temporary pause · resuming in"
+      : hi
+        ? "अगला अनुरोध"
+        : "Next request in";
+    busy =
+      body.context.label +
+      " · " +
+      stage +
+      " " +
+      seconds +
+      (hi ? " सेकंड · टैब खुला रखें" : "s · Keep this tab open");
+    const notice = document.querySelector("main [role=status]");
+    if (notice) notice.textContent = busy;
+    else render();
+  };
+  if (!body.clip) return retryPdfStep(run, (n) => show(n, true));
+  return retryLecture(
+    () => scheduled(run, (n) => show(n, false)),
+    () => {},
+    (ms) => countdown(ms, (n) => show(n, true)),
   );
 }
 // Keep original PDF batches for scans, diagrams, and non-text drawing operations.
@@ -882,19 +913,35 @@ async function reviewBatch(batch, sections, language) {
   return { audit: review.audit, added };
 }
 
-async function generate() {
+async function generate(resume = null) {
+  if (!pdf && mode === 0 && user && video(source) && navigator.locks?.request) {
+    const id = user.id;
+    return navigator.locks.request(
+      "uet:run:" + id + ":" + video(source),
+      { ifAvailable: true },
+      (lock) => {
+        if (!lock)
+          return toast("This lecture is already running in another tab.");
+        if (user?.id === id) return generateNow(resume);
+      },
+    );
+  }
+  return generateNow(resume);
+}
+async function generateNow(resume) {
   if (!user) return signIn();
   if (busy) return;
   if (!pdf && !video(source))
     return toast("Paste a valid public YouTube link.");
-  let duration = seconds(durationText);
-  let chapters = parseChapters(chapterText);
+  let duration = resume?.duration ?? seconds(durationText);
+  let chapters = resume?.chapters ?? parseChapters(chapterText);
   if (!pdf && mode === 0 && chapterText.trim() && !chapters.length)
     return toast("Use one timestamp and title per line.");
   let exportNotes = false;
   if (pdf && !file) return toast("Choose a PDF first.");
   if (
     !pdf &&
+    !resume &&
     !confirm(
       "Send this source and your study preferences to Google Gemini for analysis? Only use material you have permission to share.",
     )
@@ -1023,7 +1070,7 @@ async function generate() {
       };
     } else {
       const owner = user.id;
-      if (focus === 0) {
+      if (focus === 0 && !resume) {
         busy = "Detecting YouTube duration…";
         render();
         try {
@@ -1067,10 +1114,19 @@ async function generate() {
       }
       if (focus === 0 && chapters.some((c) => c.start >= duration))
         throw Error("Chapter timestamp exceeds the lecture duration.");
+      const active = {
+        owner,
+        url,
+        duration,
+        chapters,
+        profile: JSON.stringify(context),
+      };
+      if (progress) rememberLecture(active);
       const cache = progress?.entries || [];
       const generatePart = async (clip, range, i, count) => {
         if (user?.id !== owner) throw Error("Sign in again.");
         if (cache[i - 1]) return cache[i - 1];
+        if (progress) rememberLecture(active);
         const label = "Lecture " + i + "/" + count + " · " + range;
         busy = label;
         render();
@@ -1266,6 +1322,7 @@ async function generate() {
           : "");
     if (page !== 0) toast(sourceError);
   } finally {
+    if (!input && focus === 0) rememberLecture(null);
     progress?.close();
     await reader?.close().catch(() => {});
     busy = "";

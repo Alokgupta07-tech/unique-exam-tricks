@@ -423,10 +423,12 @@ export default async function handler(req, res) {
       );
     let c;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const r = await withCapacityRetry(
-        () => request(attempt > 0 && !!c),
-        signal,
-      );
+      // Lecture clients coordinate their retries across tabs. Return the first
+      // capacity response immediately instead of multiplying attempts here.
+      const send = () => request(attempt > 0 && !!c);
+      const r = req.body.clip
+        ? await send()
+        : await withCapacityRetry(send, signal);
       if (r.status === 429 || r.status === 503) {
         const info =
           r.status === 429 ? (await r.json().catch(() => null))?.error : null;

@@ -78,35 +78,84 @@ export async function download(sheet, title, onProgress) {
     const pdf = await PDFDocument.create();
     pdf.setTitle(title);
     pdf.setCreator("Unique Exam Tricks");
-    for (let i = 1; i < edges.length; i++) {
-      onProgress(i, edges.length - 1);
-      const height = edges[i] - edges[i - 1];
-      // One bounded canvas at a time, even for long lectures on high-DPI phones.
-      const canvas = await capture(sheet, {
-        scale: 2,
-        width: 680,
-        height,
-        y: edges[i - 1],
-        logging: false,
-        backgroundColor: "#ffffff",
-      });
-      const blob = await new Promise((resolve) =>
-        canvas.toBlob(resolve, "image/jpeg", 0.94),
-      );
-      canvas.width = canvas.height = 0;
-      const image = await pdf.embedJpg(await blob.arrayBuffer());
-      await image.embed();
-      const page = pdf.addPage([595.28, 841.89]);
-      const width = 540 * Math.min(1, 965 / height);
-      const h = (height * width) / 680;
-      page.drawImage(image, {
-        x: 28 + (540 - width) / 2,
-        y: 810 - h,
-        width,
-        height: h,
-      });
-      page.drawText("UNIQUE EXAM TRICKS", { x: 32, y: 20, size: 8 });
-      page.drawText(i + " / " + (edges.length - 1), { x: 522, y: 20, size: 9 });
+    // Pay the DOM clone/layout cost once per bounded strip. Crop at the
+    // measured integer edges so topics and formulas keep their page breaks.
+    const batch =
+      navigator.deviceMemory <= 2
+        ? 1
+        : matchMedia("(max-width: 760px)").matches
+          ? 2
+          : 4;
+    for (let first = 1; first < edges.length;) {
+      onProgress(first, edges.length - 1);
+      const top = edges[first - 1];
+      let last = Math.min(first + batch - 1, edges.length - 1);
+      const renderStrip = () =>
+        capture(sheet, {
+          scale: 2,
+          width: 680,
+          height: edges[last] - top,
+          y: top,
+          logging: false,
+          backgroundColor: "#ffffff",
+        });
+      let strip;
+      try {
+        strip = await renderStrip();
+      } catch (error) {
+        if (last === first) throw error;
+        last = first;
+        strip = await renderStrip();
+      }
+      try {
+        for (let i = first; i <= last; i++) {
+          if (i !== first) onProgress(i, edges.length - 1);
+          const height = edges[i] - edges[i - 1];
+          const canvas =
+            first === last ? strip : document.createElement("canvas");
+          if (canvas !== strip) {
+            canvas.width = strip.width;
+            canvas.height = height * 2;
+            canvas
+              .getContext("2d")
+              .drawImage(
+                strip,
+                0,
+                (edges[i - 1] - top) * 2,
+                canvas.width,
+                canvas.height,
+                0,
+                0,
+                canvas.width,
+                canvas.height,
+              );
+          }
+          const blob = await new Promise((resolve) =>
+            canvas.toBlob(resolve, "image/jpeg", 0.94),
+          );
+          canvas.width = canvas.height = 0;
+          const image = await pdf.embedJpg(await blob.arrayBuffer());
+          await image.embed();
+          const page = pdf.addPage([595.28, 841.89]);
+          const width = 540 * Math.min(1, 965 / height);
+          const h = (height * width) / 680;
+          page.drawImage(image, {
+            x: 28 + (540 - width) / 2,
+            y: 810 - h,
+            width,
+            height: h,
+          });
+          page.drawText("UNIQUE EXAM TRICKS", { x: 32, y: 20, size: 8 });
+          page.drawText(i + " / " + (edges.length - 1), {
+            x: 522,
+            y: 20,
+            size: 9,
+          });
+        }
+      } finally {
+        strip.width = strip.height = 0;
+      }
+      first = last + 1;
     }
     const url = URL.createObjectURL(
       new Blob([await pdf.save()], { type: "application/pdf" }),

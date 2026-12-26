@@ -1091,11 +1091,7 @@ async function generate() {
             part: i,
             draft: result,
           });
-        if (
-          !clip ||
-          !result.mapped ||
-          missingChapters(expected, result.sections).length
-        ) {
+        if (!clip || !result.mapped) {
           busy =
             label +
             " · " +
@@ -1160,13 +1156,29 @@ async function generate() {
         if (user?.id !== owner) throw Error("Sign in again.");
         let missing = missingChapters(expected, result.sections);
         if (missing.length) {
+          busy = label + " · Checking " + missing.length + " chapter(s)…";
+          render();
           const repaired = await pdfAi({
             mode: "Chapter repair",
             url,
             clip,
             context: { label, language: context.language, chapters: missing },
           });
-          result = mergeLecture(result, repaired);
+          // Let a longer verified explanation replace an earlier short entry.
+          const replaced = new Set(
+            repaired.sections.map((s) => s.source + s.topic),
+          );
+          result = mergeLecture(
+            {
+              ...result,
+              sections: result.sections.filter(
+                (s) =>
+                  s.detail.trim().length >= 80 ||
+                  !replaced.has(s.source + s.topic),
+              ),
+            },
+            repaired,
+          );
           missing = missingChapters(expected, result.sections);
           if (user?.id !== owner) throw Error("Sign in again.");
         }

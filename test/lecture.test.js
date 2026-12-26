@@ -253,3 +253,28 @@ test("extended lecture backoff handles long retry hints, recovers and bounds per
     /daily quota/,
   );
 });
+
+import { verifiedRepairs } from "../api/study.js";
+test("translated repairs require an in-range ID, source support and a full explanation", () => {
+  const chapter = { title: "Write Reusable with Functions" };
+  const s = {
+    chapterId: 1,
+    supported: true,
+    topic: "Reusable functions",
+    detail: "Function examples. ".repeat(10),
+  };
+  const pack = verifiedRepairs(
+    {
+      sections: [
+        { ...s, supported: false },
+        { ...s, chapterId: 9 },
+        { ...s, detail: "brief" },
+        s,
+        s,
+      ],
+    },
+    [chapter],
+  );
+  assert.equal(pack.sections.length, 1);
+  assert.deepEqual(missingChapters([chapter], pack.sections), []);
+});

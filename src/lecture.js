@@ -25,7 +25,7 @@ export async function assembleLecture(duration, generate) {
       coverage: label + " · " + pack.coverage,
       sections: pack.sections.map((s) => ({
         ...s,
-        source: label + " | " + s.source,
+        source: lectureSourceLabel(label + " | " + s.source),
       })),
     });
   }
@@ -119,4 +119,21 @@ export async function reviewIntervals(clip, run, depth = 0) {
       sections: [...first.sections, ...last.sections],
     };
   }
+}
+
+// Preserve the measured clip range when model timestamps are relative,
+// reversed, or outside that clip. Also applies to previously saved packs.
+export function lectureSourceLabel(source) {
+  const match = /^(\d\d:\d\d:\d\d)–(\d\d:\d\d:\d\d) \| (.*)$/s.exec(source);
+  if (!match) return source;
+  const [, start, end, detail] = match;
+  const times = detail.match(/\b(?:\d{1,2}:)?\d{1,2}:\d\d\b/g) || [];
+  let previous = seconds(start);
+  for (const time of times) {
+    const n = seconds(time);
+    if ((!n && /[1-9]/.test(time)) || n < previous || n > seconds(end))
+      return start + "–" + end;
+    previous = n;
+  }
+  return times.length ? source : start + "–" + end;
 }

@@ -166,3 +166,13 @@ test("unverified clips split without gaps and never return half a review", async
   );
   assert.equal(calls, 1);
 });
+
+import { lectureSourceLabel } from "../src/lecture.js";
+test("out-of-range topic times fall back to the verified clip in saved and new packs", () => {
+  const clip = "04:12:02–04:26:52";
+  for (const value of ["05:40:00–05:46:52", "00:36–01:00", "04:22:00–04:19:00"])
+    assert.equal(lectureSourceLabel(clip + " | " + value), clip);
+  const valid = clip + " | 04:20:43–04:26:52";
+  assert.equal(lectureSourceLabel(valid), valid);
+  assert.equal(lectureSourceLabel("Pages 4–7"), "Pages 4–7");
+});

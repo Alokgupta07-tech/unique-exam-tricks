@@ -94,3 +94,23 @@ test("carry provider wait times to the browser, except for daily quotas", () => 
     0,
   );
 });
+
+import { clipReviewSchema, checkedReview } from "../api/study.js";
+test("minute review includes short final windows and rejects unchecked minutes", () => {
+  const clip = { start: 900, end: 1021 };
+  const minute = { topics: "arrays", verified: true, additions: [] };
+  const exercise = { topic: "Shopping list" };
+  const review = {
+    audit: "verified",
+    minutes: [minute, minute, { ...minute, additions: [exercise] }],
+  };
+  assert.equal(clipReviewSchema(clip).properties.minutes.minItems, 3);
+  assert.deepEqual(checkedReview(clip, review).sections, [exercise]);
+  assert.equal(checkedReview(clip, { minutes: [minute, minute] }), null);
+  assert.equal(
+    checkedReview(clip, {
+      minutes: [minute, minute, { ...minute, verified: false }],
+    }),
+    null,
+  );
+});

@@ -114,3 +114,23 @@ test("minute review includes short final windows and rejects unchecked minutes",
     null,
   );
 });
+
+test("billing help text does not suppress temporary Gemini backoff", () => {
+  const reply = new Response(null, { status: 429 });
+  const message =
+    "Please check your plan and billing details. Please retry in 38.42s.";
+  assert.equal(capacityDelay(reply, { message }), 39);
+  assert.equal(
+    capacityDelay(reply, { message, details: [{ retryDelay: "51s" }] }),
+    51,
+  );
+  assert.equal(
+    capacityDelay(reply, {
+      message,
+      details: [{ violations: [{ quotaId: "RequestsPerDayPerProject" }] }],
+    }),
+    0,
+  );
+  assert.equal(capacityDelay(reply, { message: "Billing is disabled" }), 0);
+  assert.equal(capacityDelay(reply, { message: "limit: 0" }), 0);
+});

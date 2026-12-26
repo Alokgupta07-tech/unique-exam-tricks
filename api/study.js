@@ -334,10 +334,7 @@ export default async function handler(req, res) {
         return fail(
           r.status,
           r.status === 429
-            ? "Gemini request limit reached. " +
-                (delay
-                  ? "Try again in " + delay + " seconds."
-                  : "Try later or check the project's Gemini quota.")
+            ? "Gemini quota unavailable. Check the project's daily allowance or billing before retrying."
             : "Gemini is unavailable after automatic retries. Try again shortly.",
         );
       }
@@ -476,12 +473,8 @@ export async function withCapacityRetry(
         .clone()
         .json()
         .catch(() => null);
-      const reason = info?.error?.message || "";
-      if (/per.?day|daily|limit: 0\b|billing/i.test(reason)) return r;
-      const suggested = info?.error?.details?.find?.(
-        (d) => d.retryDelay,
-      )?.retryDelay;
-      const delay = Number.parseFloat(suggested) || 0;
+      const delay = capacityDelay(r, info?.error);
+      if (!delay) return r;
       if (delay > 30) return r;
       await r.body?.cancel();
       await sleep(
@@ -499,11 +492,23 @@ export async function withCapacityRetry(
 // Propagate the full delay to the client without retrying exhausted daily quota.
 export function capacityDelay(response, info) {
   const reason = info?.message || "";
-  if (/per.?day|daily|limit: 0\b|billing/i.test(reason)) return 0;
-  const suggested = info?.details?.find?.(
-    (entry) => entry?.retryDelay,
-  )?.retryDelay;
-  const delay = Math.ceil(parseFloat(suggested) || 0);
+  // Quota notices often include generic billing help even for per-minute limits.
+  const quotas = (info?.details || []).flatMap((d) => d?.violations || []);
+  if (
+    /per.?day|daily|limit:\s*0\b|billing (?:is )?(?:disabled|required|inactive)|enable billing/i.test(
+      reason,
+    ) ||
+    quotas.some(
+      (q) =>
+        /per.?day|daily/i.test(q?.quotaId) || String(q?.quotaValue) === "0",
+    )
+  )
+    return 0;
+  const suggested = info?.details?.find?.((d) => d?.retryDelay)?.retryDelay;
+  const seconds = reason.match(/retry (?:in|after)\s+([0-9.]+)s/i)?.[1];
+  const delay = Math.ceil(
+    Math.max(parseFloat(suggested) || 0, parseFloat(seconds) || 0),
+  );
   return (
     Math.max(retrySeconds(response), delay) ||
     (response.status === 429 ? 60 : 0)

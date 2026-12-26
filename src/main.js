@@ -1,4 +1,4 @@
-import { seconds, assembleLecture } from "./lecture.js";
+import { seconds, assembleLecture, playerDuration } from "./lecture.js";
 import { checkpoint } from "./checkpoint.js";
 import {
   retryPdfStep,
@@ -1006,9 +1006,18 @@ async function generate() {
         busy = "Detecting YouTube duration…";
         render();
         try {
-          duration = (await ai({ mode: "Duration", url })).duration;
+          duration = await Promise.any([
+            playerDuration(url),
+            ai({ mode: "Duration", url }).then((r) => {
+              if (!r.duration) throw Error();
+              return r.duration;
+            }),
+          ]);
         } catch (error) {
-          if (!duration) throw error;
+          if (!duration)
+            throw Error(
+              "Automatic duration unavailable. Enter the full YouTube duration in HH:MM:SS and retry.",
+            );
         }
         if (!Number.isInteger(duration) || duration <= 0 || duration > 86400)
           throw Error(

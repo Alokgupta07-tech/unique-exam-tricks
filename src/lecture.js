@@ -37,3 +37,54 @@ export async function assembleLecture(duration, generate) {
     coverage: packs.map((p) => p.coverage).join("\n"),
   };
 }
+
+// Read only the embedded player's own metadata. The embed needs the site origin
+// for YouTube client identification, even on pages with a no-referrer policy.
+export function playerDuration(url) {
+  return new Promise((resolve, reject) => {
+    const id = new URL(url).searchParams.get("v");
+    const frame = document.createElement("iframe");
+    frame.title = "YouTube lecture preview";
+    frame.width = 356;
+    frame.height = 202;
+    frame.style.maxWidth = "100%";
+    frame.referrerPolicy = "strict-origin-when-cross-origin";
+    const host = "https://www.youtube.com";
+    frame.src =
+      host +
+      "/embed/" +
+      id +
+      "?enablejsapi=1&origin=" +
+      encodeURIComponent(location.origin);
+    const listen = () =>
+      frame.contentWindow?.postMessage(
+        JSON.stringify({ event: "listening", id: 1 }),
+        host,
+      );
+    function receive(e) {
+      if (e.origin !== host || e.source !== frame.contentWindow) return;
+      let data;
+      try {
+        data = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+      const n = data?.info?.duration;
+      if (Number.isFinite(n) && n > 0 && n <= 86400) finish(Math.ceil(n));
+    }
+    function finish(value) {
+      clearInterval(poll);
+      clearTimeout(timeout);
+      window.removeEventListener("message", receive);
+      frame.remove();
+      if (value) resolve(value);
+      else reject(Error("No player duration"));
+    }
+    const poll = setInterval(listen, 500);
+    const timeout = setTimeout(() => finish(), 14000);
+    window.addEventListener("message", receive);
+    (document.querySelector('main [role="status"]') || document.body).after(
+      frame,
+    );
+  });
+}

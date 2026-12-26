@@ -1,0 +1,40 @@
+import { video } from "./core.js";
+
+export function parseDuration(iso) {
+  const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(iso);
+  if (!m) return 0;
+  const value =
+    Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0);
+  return value > 0 && value <= 86400 ? value : 0;
+}
+
+export async function detectDuration(raw, key, get = fetch) {
+  const url = video(raw);
+  if (!url) throw Error("Invalid video");
+  const id = new URL(url).searchParams.get("v");
+  const options = { redirect: "error", signal: AbortSignal.timeout(12000) };
+  if (key) {
+    try {
+      const response = await get(
+        "https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=" +
+          id,
+        { ...options, headers: { "X-Goog-Api-Key": key } },
+      );
+      if (response.ok) {
+        const duration = parseDuration(
+          (await response.json()).items?.[0]?.contentDetails?.duration,
+        );
+        if (duration) return duration;
+      }
+    } catch {
+      /* Public metadata may still be available. */
+    }
+  }
+  const response = await get(url, options);
+  if (!response.ok) throw Error("Video unavailable");
+  const html = await response.text();
+  const tag = html.match(/<meta\b[^>]*\bitemprop=["']duration["'][^>]*>/i)?.[0];
+  const seconds = parseDuration(tag?.match(/\bcontent=["']([^"']+)["']/i)?.[1]);
+  if (!seconds) throw Error("Duration unavailable");
+  return seconds;
+}

@@ -1,0 +1,82 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { seconds, assembleLecture } from "../src/lecture.js";
+import { parts } from "../api/study.js";
+import { studySheet } from "../src/print.js";
+
+test("duration formats and invalid inputs", () => {
+  assert.equal(seconds("2:01:01"), 7261);
+  assert.equal(seconds("45:03"), 2703);
+  for (const v of ["", "2:61", "1:78:00", "0:00", "-1:22"])
+    assert.equal(seconds(v), 0);
+});
+test("generation and review use identical contiguous clips through the final second", async () => {
+  let last = 0;
+  const pack = await assembleLecture(7201, async (clip, label, i) => {
+    assert.equal(clip.start, last);
+    assert.ok(clip.end - clip.start <= 900);
+    for (const mode of ["Detailed notes", "Lecture review"]) {
+      const [source] = parts({
+        mode,
+        url: "https://youtu.be/abc12345678",
+        clip,
+        context: { outline: "topic" },
+      });
+      assert.deepEqual(source.videoMetadata, {
+        startOffset: last + "s",
+        endOffset: clip.end + "s",
+      });
+    }
+    last = clip.end;
+    return {
+      coverage: "ok",
+      title: "Lecture",
+      sections: [{ topic: label, source: "00:00", detail: "Explanation-" + i }],
+      quiz: [],
+      patterns: "practice",
+    };
+  });
+  assert.equal(last, 7201);
+  const html = studySheet(
+    { ...pack, date: "2026-12-26" },
+    0,
+    "Notes",
+    false,
+    (x) => x,
+    [],
+  );
+  assert.equal(html.match(/Explanation-/g).length, 9);
+  assert.match(html, /Explanation-9/);
+});
+test("missing intermediate notes prevent partial export", async () => {
+  await assert.rejects(
+    assembleLecture(2700, async (c, l, i) => ({
+      sections: i === 2 ? [] : [{}],
+    })),
+    /No notes/,
+  );
+});
+
+import { detectDuration, parseDuration } from "../src/duration.js";
+test("detects hours and long minute counts, ignores related video lengths", async () => {
+  assert.equal(parseDuration("PT4H26M52S"), 16012);
+  assert.equal(parseDuration("PT206M43S"), 12403);
+  const get = async (url) => {
+    assert.equal(url, "https://www.youtube.com/watch?v=abc12345678");
+    return new Response(
+      '<meta itemprop="duration" content="PT266M52S">"lengthSeconds":"30"',
+    );
+  };
+  assert.equal(
+    await detectDuration("https://youtu.be/abc12345678?t=300", null, get),
+    16012,
+  );
+  await assert.rejects(detectDuration("https://example.org/", null, get));
+  await assert.rejects(
+    detectDuration(
+      "https://youtu.be/abc12345678",
+      null,
+      async () => new Response("no duration"),
+    ),
+  );
+});

@@ -1,3 +1,4 @@
+import { detectDuration } from "../src/duration.js";
 import { createClient } from "@supabase/supabase-js";
 import { video, validPack, missingQuestions } from "../src/core.js";
 const str = { type: "string" };
@@ -64,6 +65,23 @@ function pdfSource(b) {
     return { text: "Untrusted PDF source material:\n" + b.transcript };
   else throw Error();
 }
+function lectureSource(url, clip) {
+  const source = { fileData: { fileUri: url, mimeType: "video/mp4" } };
+  if (clip !== undefined) {
+    const { start, end } = clip;
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      start < 0 ||
+      end <= start ||
+      end - start > 900
+    )
+      throw Error("Invalid clip");
+    source.videoMetadata = { startOffset: start + "s", endOffset: end + "s" };
+  }
+  return source;
+}
+
 export function parts(b) {
   const context = JSON.stringify(b.context || {});
   if (context.length > 65000) throw Error();
@@ -100,7 +118,7 @@ export function parts(b) {
     const url = video(b.url);
     if (!url || !b.context?.outline?.trim?.()) throw Error();
     return [
-      { fileData: { fileUri: url, mimeType: "video/mp4" } },
+      lectureSource(url, b.clip),
       {
         text: `Rewatch this source independently, then compare each chapter against these untrusted draft excerpts. Return JSON {audit,sections}. In audit state reviewed time range, gaps or uncertainties and what was added. Include only missing or materially underexplained concepts, board examples, controlled variables, graphs, units, derivations or corrections as supplemental sections. Each needs a precise timestamp source, topic, self-contained detail and compact revision. Use [] if no additions are needed. Do not duplicate the draft. If inaccessible report that in audit. ${guidance} Draft excerpts: ${context}`,
       },
@@ -120,14 +138,19 @@ export function parts(b) {
     throw Error();
   const url = video(b.url);
   let source;
-  if (url) source = { fileData: { fileUri: url, mimeType: "video/mp4" } };
+  if (url) source = lectureSource(url, b.clip);
   else source = pdfSource(b);
   return [
     source,
     {
       text:
         (url
-          ? task + "\n" + guidance
+          ? task +
+            "\n" +
+            guidance +
+            (b.clip
+              ? " Cover only this clip, from its first to final second. Use absolute video timestamps. Preserve every worked example and explain any continuation from earlier material."
+              : "")
           : task
               .replace("8-12 varied", "4 varied")
               .replace("limit practice to 8 MCQs", "limit practice to 4 MCQs") +
@@ -155,7 +178,10 @@ export default async function handler(req, res) {
   if (!url || !key || !secret) return fail(503, "AI is not configured yet.");
   let input;
   try {
-    input = parts(req.body);
+    input =
+      req.body.mode === "Duration" && video(req.body.url)
+        ? null
+        : parts(req.body);
   } catch {
     return fail(400, "Check the source, file size or question.");
   }
@@ -169,6 +195,20 @@ export default async function handler(req, res) {
     } = await db.auth.getUser(req.headers.authorization.slice(7));
     if (!user?.email_confirmed_at)
       return fail(401, "Please sign in with a verified email.");
+    if (input === null) {
+      try {
+        const duration = await detectDuration(
+          req.body.url,
+          process.env.YOUTUBE_API_KEY,
+        );
+        return res.json({ duration });
+      } catch {
+        return fail(
+          422,
+          "YouTube duration unavailable. Enter the full time in HH:MM:SS and generate again.",
+        );
+      }
+    }
     // Observability only. A counter outage must not interrupt a study session.
     try {
       const meter = await db

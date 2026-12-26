@@ -80,3 +80,17 @@ test("detects hours and long minute counts, ignores related video lengths", asyn
     ),
   );
 });
+
+import { capacityDelay } from "../api/study.js";
+test("carry provider wait times to the browser, except for daily quotas", () => {
+  const response = new Response("", { status: 429 });
+  assert.equal(
+    capacityDelay(response, { details: [{ retryDelay: "42.3s" }] }),
+    43,
+  );
+  assert.equal(capacityDelay(response, {}), 60);
+  assert.equal(
+    capacityDelay(response, { message: "Daily quota exhausted" }),
+    0,
+  );
+});

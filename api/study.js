@@ -271,12 +271,10 @@ export default async function handler(req, res) {
         signal,
       );
       if (r.status === 429 || r.status === 503) {
-        const delay = retrySeconds(r);
-        const reason =
-          r.status === 429
-            ? (await r.json().catch(() => null))?.error?.message || ""
-            : "";
-        if (delay && !/per.?day|daily|limit: 0\b|billing/i.test(reason))
+        const info =
+          r.status === 429 ? (await r.json().catch(() => null))?.error : null;
+        const delay = capacityDelay(r, info);
+        if (delay)
           return res.status(r.status).json({
             retrySeconds: delay,
             error: "Gemini is busy. Try again in " + delay + " seconds.",
@@ -435,4 +433,19 @@ export async function withCapacityRetry(
     }
     signal.throwIfAborted();
   }
+}
+
+// Some rate limits carry the wait time only in Google's RetryInfo payload.
+// Propagate the full delay to the client without retrying exhausted daily quota.
+export function capacityDelay(response, info) {
+  const reason = info?.message || "";
+  if (/per.?day|daily|limit: 0\b|billing/i.test(reason)) return 0;
+  const suggested = info?.details?.find?.(
+    (entry) => entry?.retryDelay,
+  )?.retryDelay;
+  const delay = Math.ceil(parseFloat(suggested) || 0);
+  return (
+    Math.max(retrySeconds(response), delay) ||
+    (response.status === 429 ? 60 : 0)
+  );
 }

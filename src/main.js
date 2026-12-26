@@ -863,7 +863,6 @@ async function reviewBatch(batch, sections, language) {
   return { audit: review.audit, added };
 }
 
-let lectureCache;
 async function generate() {
   if (!user) return signIn();
   if (busy) return;
@@ -1024,21 +1023,32 @@ async function generate() {
             "Could not verify the duration. Please reload and retry.",
           );
       }
-      const key = JSON.stringify([owner, url, focus, context, duration]);
-      if (lectureCache?.key !== key) lectureCache = { key, parts: new Map() };
-      const cache = lectureCache.parts;
+      if (focus === 0) {
+        const bytes = new TextEncoder().encode(
+          JSON.stringify(["lecture-v1", url, duration, context]),
+        );
+        progress = await checkpoint(bytes, owner, "lecture", context);
+      }
+      const cache = progress?.entries || [];
       const generatePart = async (clip, range, i, count) => {
         if (user?.id !== owner) throw Error("Sign in again.");
-        if (cache.has(i)) return cache.get(i);
+        if (cache[i - 1]) return cache[i - 1];
         const label = "Lecture " + i + "/" + count + " · " + range;
         busy = label;
         render();
-        let result = await pdfAi({
-          mode: modes[focus],
-          url,
-          clip,
-          context: { ...context, label },
-        });
+        let result =
+          (progress?.pending?.part === i ? progress.pending.draft : null) ??
+          (await pdfAi({
+            mode: modes[focus],
+            url,
+            clip,
+            context: { ...context, label },
+          }));
+        if (progress)
+          persisted = await progress.write(cache, cache.length, {
+            part: i,
+            draft: result,
+          });
         busy =
           label +
           " · " +
@@ -1079,14 +1089,15 @@ async function generate() {
             result.coverage;
         }
         if (user?.id !== owner) throw Error("Sign in again.");
-        cache.set(i, result);
+        cache.push(result);
+        if (progress) persisted = await progress.write(cache, cache.length);
         return result;
       };
       result =
         focus === 0
           ? await assembleLecture(duration, generatePart)
           : await generatePart(undefined, "Full video", 1, 1);
-      lectureCache = undefined;
+
       exportNotes = focus === 0;
     }
     result.date = day();
@@ -1117,6 +1128,11 @@ async function generate() {
   } catch (err) {
     sourceError =
       err.message +
+      (!input && progress
+        ? persisted
+          ? " Retry with the same video and settings on this device to resume saved clips within seven days."
+          : " Keep this tab open and retry to resume."
+        : "") +
       (pendingReview
         ? " " +
           pendingReview +

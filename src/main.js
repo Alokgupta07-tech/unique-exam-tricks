@@ -1,5 +1,8 @@
 import {
   lectureSourceLabel,
+  parseChapters,
+  missingChapters,
+  retryLecture,
   seconds,
   assembleLecture,
   playerDuration,
@@ -120,6 +123,7 @@ let user,
   mode = 0,
   pdf = false,
   durationText = "",
+  chapterText = "",
   source = "",
   file,
   pack = 0,
@@ -415,6 +419,7 @@ function home() {
  <div class="tabs">${btn("video", '<span class="yt">▶</span>YouTube link', pdf ? "" : "chosen")}${btn("pdf", icon(FileText, 17) + (hi ? "PDF अपलोड करें" : "Upload PDF"), pdf ? "chosen" : "")}</div>
  <form id="create"><div class="source">${pdf ? `<label class="file">${icon(UploadCloud)}<span>${esc(file?.name || (hi ? "PDF चुनें" : "Choose a PDF or drop it here"))}</span><input type="file" accept="application/pdf" id="file"></label>` : `<input id="url" aria-label="YouTube link" placeholder="${hi ? "YouTube लिंक यहाँ डालें…" : "Paste a YouTube link here…"}" value="${esc(source)}">`}</div>
  ${pdf ? "" : `<label style="display:block;color:white;margin:12px 0">${hi ? "अवधि अपने आप मिलेगी · वैकल्पिक" : "Duration detected automatically · optional fallback"} <input id="duration" placeholder="HH:MM:SS or MM:SS" value="${esc(durationText)}" style="width:100%;padding:10px;color:#162348;background:white;border-radius:8px"></label>`}
+ ${pdf ? "" : `<details style="color:white;margin-bottom:10px"><summary>${hi ? "अध्याय जाँच · वैकल्पिक" : "Chapter check · optional"}</summary><small>${hi ? "यदि YouTube से अध्याय नहीं मिलते, समय सहित सूची यहाँ डालें।" : "Paste timestamps if YouTube does not supply its chapter list."}</small><textarea id="chapters" aria-label="Chapter timestamps" rows="4" maxlength="32000" placeholder="0:00 Introduction&#10;05:00 Variables">${esc(chapterText)}</textarea></details>`}
  <div class="create"><select aria-label="Study format" id="mode">${modes.map((v, i) => `<option ${i === mode ? "selected" : ""} value="${v}">${hi ? ["विस्तृत नोट्स", "त्वरित रिवीजन", "पेपर विश्लेषण"][i] : v}</option>`).join("")}</select><button ${busy ? "disabled" : ""}>${icon(Sparkles, 17)} ${hi ? "बनाएँ" : "Generate"}</button></div>
  ${pdf ? `<small style="display:block;margin-top:10px;line-height:1.5;color:white">${hi ? "बनाएँ दबाने पर PDF और अध्ययन की प्राथमिकताएँ Gemini को भेजी जाएँगी। हर भाग के लिए 2 AI अनुरोध लगेंगे, जिनमें छूटे विषयों की जाँच शामिल है। केवल अधिकृत सामग्री साझा करें।" : "Generate sends your PDF and study preferences to Gemini. Each batch uses 2 AI requests, including an automatic check for missed topics. Only share material you have permission to use."}</small>` : ""}</form>
  </div></section>
@@ -674,6 +679,7 @@ async function ai(body) {
     error.transient =
       r.status === 503 ||
       r.status === 504 ||
+      (body.clip && r.status === 502) ||
       (r.status === 429 && result.retrySeconds > 0);
     error.retrySeconds = result.retrySeconds;
     throw error;
@@ -683,14 +689,20 @@ async function ai(body) {
 function pdfAi(body) {
   const status = busy;
   const owner = user.id;
-  return retryPdfStep(
+  const retry = body.clip ? retryLecture : retryPdfStep;
+  return retry(
     async () => {
       if (user?.id !== owner) throw Error("Sign in again.");
       if (busy !== status) {
         busy = status;
         render();
       }
-      return ai(body);
+      try {
+        return await ai(body);
+      } catch (error) {
+        if (body.clip && error instanceof TypeError) error.transient = true;
+        throw error;
+      }
     },
     (seconds) => {
       busy =
@@ -876,6 +888,9 @@ async function generate() {
   if (!pdf && !video(source))
     return toast("Paste a valid public YouTube link.");
   let duration = seconds(durationText);
+  let chapters = parseChapters(chapterText);
+  if (!pdf && mode === 0 && chapterText.trim() && !chapters.length)
+    return toast("Use one timestamp and title per line.");
   let exportNotes = false;
   if (pdf && !file) return toast("Choose a PDF first.");
   if (
@@ -1012,13 +1027,21 @@ async function generate() {
         busy = "Detecting YouTube duration…";
         render();
         try {
+          const metadata = ai({ mode: "Duration", url });
           duration = await Promise.any([
             playerDuration(url),
-            ai({ mode: "Duration", url }).then((r) => {
+            metadata.then((r) => {
               if (!r.duration) throw Error();
               return r.duration;
             }),
           ]);
+          if (!chapters.length) {
+            const meta = await Promise.race([
+              metadata.catch(() => null),
+              new Promise((resolve) => setTimeout(() => resolve(null), 2000)),
+            ]);
+            chapters = meta?.chapters || [];
+          }
         } catch (error) {
           if (!duration)
             throw Error(
@@ -1032,10 +1055,18 @@ async function generate() {
       }
       if (focus === 0) {
         const bytes = new TextEncoder().encode(
-          JSON.stringify(["lecture-v1", url, duration, context]),
+          JSON.stringify([
+            "lecture-v1",
+            url,
+            duration,
+            context,
+            ...(chapters.length ? [chapters] : []),
+          ]),
         );
         progress = await checkpoint(bytes, owner, "lecture", context);
       }
+      if (focus === 0 && chapters.some((c) => c.start >= duration))
+        throw Error("Chapter timestamp exceeds the lecture duration.");
       const cache = progress?.entries || [];
       const generatePart = async (clip, range, i, count) => {
         if (user?.id !== owner) throw Error("Sign in again.");
@@ -1043,74 +1074,106 @@ async function generate() {
         const label = "Lecture " + i + "/" + count + " · " + range;
         busy = label;
         render();
+        const expected = clip
+          ? chapters.filter((c) => c.start >= clip.start && c.start < clip.end)
+          : [];
         let result =
           (progress?.pending?.part === i ? progress.pending.draft : null) ??
           (await pdfAi({
             mode: modes[focus],
             url,
             clip,
-            context: { ...context, label },
+            fast: !!clip,
+            context: { ...context, label, chapters: expected },
           }));
         if (progress)
           persisted = await progress.write(cache, cache.length, {
             part: i,
             draft: result,
           });
-        busy =
-          label +
-          " · " +
-          (isHindi(context.language)
-            ? "छूटे हुए विषय और उदाहरण जाँचे जा रहे हैं…"
-            : "Checking the lecture for missed topics and examples…");
-        render();
-        try {
-          const review = await reviewIntervals(clip, (interval) => {
-            const checkLabel =
-              interval === clip
-                ? label
-                : label +
-                  " · Checking " +
-                  interval.start +
-                  "–" +
-                  interval.end +
-                  " s";
-            if (interval !== clip) {
-              busy = checkLabel;
-              render();
-            }
-            return pdfAi({
-              clip: interval,
-              mode: "Lecture review",
-              url,
-              context: {
-                label: checkLabel,
-                language: context.language,
-                focus: modes[focus],
-                outline: result.sections
-                  .map((s) => [s.source, s.topic, s.detail.slice(0, 450)])
-                  .map((x) => x.join(" • "))
-                  .join("\n")
-                  .slice(0, 42000),
-              },
-            });
-          });
-          result = mergeLecture(result, review);
-        } catch (error) {
-          if (clip)
-            throw Error(
-              label +
-                " review failed. " +
-                error.message +
-                " Retry in this tab to resume.",
-            );
-          result.coverage =
+        if (
+          !clip ||
+          !result.mapped ||
+          missingChapters(expected, result.sections).length
+        ) {
+          busy =
+            label +
+            " · " +
             (isHindi(context.language)
-              ? "दूसरी जाँच पूरी नहीं हुई। मूल वीडियो से मिलान करें।"
-              : "Second review unavailable. Verify the notes against the video.") +
-            "\n" +
-            result.coverage;
+              ? "छूटे हुए विषय और उदाहरण जाँचे जा रहे हैं…"
+              : "Checking the lecture for missed topics and examples…");
+          render();
+          try {
+            const review = await reviewIntervals(clip, (interval) => {
+              const checkLabel =
+                interval === clip
+                  ? label
+                  : label +
+                    " · Checking " +
+                    interval.start +
+                    "–" +
+                    interval.end +
+                    " s";
+              if (interval !== clip) {
+                busy = checkLabel;
+                render();
+              }
+              return pdfAi({
+                clip: interval,
+                mode: "Lecture review",
+                url,
+                context: {
+                  label: checkLabel,
+                  requiredChapters: missingChapters(
+                    expected,
+                    result.sections,
+                  ).filter(
+                    (c) => c.start >= interval.start && c.start < interval.end,
+                  ),
+                  language: context.language,
+                  focus: modes[focus],
+                  outline: result.sections
+                    .map((s) => [s.source, s.topic, s.detail.slice(0, 450)])
+                    .map((x) => x.join(" • "))
+                    .join("\n")
+                    .slice(0, 42000),
+                },
+              });
+            });
+            result = mergeLecture(result, review);
+          } catch (error) {
+            if (clip)
+              throw Error(
+                label +
+                  " review failed. " +
+                  error.message +
+                  " Retry in this tab to resume.",
+              );
+            result.coverage =
+              (isHindi(context.language)
+                ? "दूसरी जाँच पूरी नहीं हुई। मूल वीडियो से मिलान करें।"
+                : "Second review unavailable. Verify the notes against the video.") +
+              "\n" +
+              result.coverage;
+          }
         }
         if (user?.id !== owner) throw Error("Sign in again.");
+        let missing = missingChapters(expected, result.sections);
+        if (missing.length) {
+          const repaired = await pdfAi({
+            mode: "Chapter repair",
+            url,
+            clip,
+            context: { label, language: context.language, chapters: missing },
+          });
+          result = mergeLecture(result, repaired);
+          missing = missingChapters(expected, result.sections);
+          if (user?.id !== owner) throw Error("Sign in again.");
+        }
+        if (missing.length)
+          throw Error(
+            "Unverified chapters: " + missing.map((c) => c.title).join(", "),
+          );
         cache.push(result);
         if (progress) persisted = await progress.write(cache, cache.length);
         return result;
@@ -1120,6 +1183,22 @@ async function generate() {
           ? await assembleLecture(duration, generatePart)
           : await generatePart(undefined, "Full video", 1, 1);
 
+      if (focus === 0) {
+        const hi = isHindi(context.language);
+        result.coverage =
+          (chapters.length
+            ? (hi
+                ? "शीर्षक और विवरण मिले: "
+                : "Chapter headings with explanations: ") +
+              chapters.length +
+              "/" +
+              chapters.length
+            : hi
+              ? "अध्याय सूची उपलब्ध नहीं थी। समय खंडों की जाँच की गई।"
+              : "No chapter list available. Checked time intervals only.") +
+          "\n" +
+          result.coverage;
+      }
       exportNotes = focus === 0;
     }
     result.date = day();
@@ -1133,6 +1212,7 @@ async function generate() {
     reviewing = false;
     tab = focus;
     durationText = "";
+    chapterText = "";
     source = "";
     file = null;
     save();
@@ -1282,10 +1362,13 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "url") {
     if (video(source) !== video(e.target.value)) {
       durationText = "";
+      chapterText = "";
+      if ($("#chapters")) $("#chapters").value = "";
       if ($("#duration")) $("#duration").value = "";
     }
     source = e.target.value;
   }
+  if (e.target.id === "chapters") chapterText = e.target.value;
   if (e.target.id === "duration") durationText = e.target.value;
 });
 document.addEventListener("change", (e) => {

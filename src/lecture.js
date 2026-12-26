@@ -137,3 +137,68 @@ export function lectureSourceLabel(source) {
   }
   return times.length ? source : start + "–" + end;
 }
+
+export function parseChapters(text) {
+  const list = [];
+  for (const line of text.split(/\r?\n/)) {
+    const m =
+      /^[^\p{L}\p{N}]{0,16}((?:\d{1,2}:)?\d{1,2}:[0-5]\d)\b[\s)\]–:.-]*(.+)$/u.exec(
+        line,
+      );
+    if (!m) continue;
+    const start = seconds(m[1]);
+    if ((!start && /[1-9]/.test(m[1])) || start <= (list.at(-1)?.start ?? -1))
+      continue;
+    const title = m[2].trim().slice(0, 160);
+    if (title) list.push({ start, title });
+  }
+  return list;
+}
+
+const normalize = (s) =>
+  s
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+export function missingChapters(chapters, sections) {
+  const used = new Set();
+  return chapters.filter(({ title }) => {
+    const key = normalize(title);
+    const i = sections.findIndex(
+      (s, n) =>
+        !used.has(n) &&
+        s.detail.trim().length >= 80 &&
+        (" " + normalize(s.topic) + " ").includes(" " + key + " "),
+    );
+    if (i === -1) return true;
+    used.add(i);
+    return false;
+  });
+}
+
+export async function retryLecture(
+  run,
+  notify,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+) {
+  const started = Date.now();
+  for (let i = 0; ; i++) {
+    try {
+      return await run();
+    } catch (error) {
+      if (!error.transient || i >= 12) throw error;
+      const delay = Math.max(
+        error.retrySeconds || 0,
+        Math.min(90, 10 * 2 ** i),
+      );
+      if (
+        !Number.isFinite(delay) ||
+        Date.now() - started + delay * 1000 > 15 * 60 * 1000
+      )
+        throw error;
+      notify(delay);
+      await sleep(delay * 1000 + Math.random() * 900);
+    }
+  }
+}

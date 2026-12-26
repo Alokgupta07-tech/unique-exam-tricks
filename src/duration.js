@@ -1,3 +1,4 @@
+import { parseChapters } from "./lecture.js";
 import { video } from "./core.js";
 
 export function parseDuration(iso) {
@@ -9,6 +10,9 @@ export function parseDuration(iso) {
 }
 
 export async function detectDuration(raw, key, get = fetch) {
+  return (await lectureMetadata(raw, key, get)).duration;
+}
+export async function lectureMetadata(raw, key, get = fetch) {
   const url = video(raw);
   if (!url) throw Error("Invalid video");
   const id = new URL(url).searchParams.get("v");
@@ -16,15 +20,18 @@ export async function detectDuration(raw, key, get = fetch) {
   if (key) {
     try {
       const response = await get(
-        "https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=" +
+        "https://www.googleapis.com/youtube/v3/videos?part=contentDetails,snippet&id=" +
           id,
         { ...options, headers: { "X-Goog-Api-Key": key } },
       );
       if (response.ok) {
-        const duration = parseDuration(
-          (await response.json()).items?.[0]?.contentDetails?.duration,
-        );
-        if (duration) return duration;
+        const item = (await response.json()).items?.[0];
+        const duration = parseDuration(item?.contentDetails?.duration);
+        if (duration)
+          return {
+            duration,
+            chapters: parseChapters(item?.snippet?.description || ""),
+          };
       }
     } catch {
       /* Public metadata may still be available. */
@@ -36,5 +43,12 @@ export async function detectDuration(raw, key, get = fetch) {
   const tag = html.match(/<meta\b[^>]*\bitemprop=["']duration["'][^>]*>/i)?.[0];
   const seconds = parseDuration(tag?.match(/\bcontent=["']([^"']+)["']/i)?.[1]);
   if (!seconds) throw Error("Duration unavailable");
-  return seconds;
+  let description = "";
+  try {
+    const match = html.match(/"shortDescription"\s*:\s*("(?:[^"\\]|\\.)*")/);
+    if (match) description = JSON.parse(match[1]);
+  } catch {
+    /* Duration remains usable when the description is malformed. */
+  }
+  return { duration: seconds, chapters: parseChapters(description) };
 }

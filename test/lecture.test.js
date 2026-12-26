@@ -176,3 +176,80 @@ test("out-of-range topic times fall back to the verified clip in saved and new p
   assert.equal(lectureSourceLabel(valid), valid);
   assert.equal(lectureSourceLabel("Pages 4–7"), "Pages 4–7");
 });
+
+import {
+  parseChapters,
+  missingChapters,
+  retryLecture,
+} from "../src/lecture.js";
+import { mappedMinutes } from "../api/study.js";
+test("requires chapter-specific explanations, including short exercises", () => {
+  const chapters = parseChapters(
+    "⌨️ (0:00) Arrays\n0:50:36 Shopping List\n3:20:25 import and export",
+  );
+  assert.equal(chapters.length, 3);
+  const sections = chapters.map((c) => ({
+    topic: c.title,
+    detail: "Worked explanation. ".repeat(8),
+  }));
+  assert.deepEqual(missingChapters(chapters, sections), []);
+  sections[1].detail = "mentioned only";
+  assert.deepEqual(missingChapters(chapters, sections), [chapters[1]]);
+  assert.equal(missingChapters(chapters, sections.slice(2)).length, 2);
+});
+test("minute links must point to substantive sections through the final second", () => {
+  const clip = { start: 0, end: 121 },
+    pack = {
+      sections: [{ detail: "example ".repeat(15) }],
+      minuteSections: [1, 1, 1],
+    };
+  assert.ok(mappedMinutes(clip, pack));
+  for (const refs of [
+    [1, 1],
+    [0, 1, 1],
+    [1, 2, 1],
+  ])
+    assert.ok(!mappedMinutes(clip, { ...pack, minuteSections: refs }));
+});
+test("extended lecture backoff handles long retry hints, recovers and bounds persistent failures", async () => {
+  let calls = 0;
+  const waits = [];
+  const err = Object.assign(Error("busy"), {
+    transient: true,
+    retrySeconds: 130,
+  });
+  assert.equal(
+    await retryLecture(
+      () => {
+        if (++calls < 5) throw err;
+        return "ok";
+      },
+      (n) => waits.push(n),
+      async () => {},
+    ),
+    "ok",
+  );
+  assert.deepEqual(waits, [130, 130, 130, 130]);
+  calls = 0;
+  await assert.rejects(
+    retryLecture(
+      () => {
+        calls++;
+        throw err;
+      },
+      () => {},
+      async () => {},
+    ),
+    /busy/,
+  );
+  assert.equal(calls, 13);
+  await assert.rejects(
+    retryLecture(
+      () => {
+        throw Error("daily quota");
+      },
+      () => assert.fail(),
+    ),
+    /daily quota/,
+  );
+});

@@ -32,6 +32,27 @@ export function withoutTiming(value, source = false) {
     .replace(/^[·|\s]*$/gm, "")
     .trim();
 }
+export function lectureWarnings(value) {
+  const notes = new Set();
+  for (const line of value.split(/\r?\n/)) {
+    if (
+      !/\b(?:unreadable|unclear|missing|omitted|inaccessible|uncertain|unavailable|incomplete|obscured|gap|gaps|limitation|limitations|inaudible|could not|not visible|not verified|not checked|cannot|unable|failed|verify)\b|अस्पष्ट|अनुपलब्ध|अधूर|अनिश्चित|छूट|अश्रव्य|अपठनीय|नहीं (?:दिख|हो सक|हुई|मिल|थी)|सत्यापित नहीं|मिलान करें|असफल|शीर्षक और विवरण मिले|Chapter headings with explanations/i.test(
+        line,
+      )
+    )
+      continue;
+    const cleaned = withoutTiming(line, true)
+      .replace(
+        /\(?\s*\d+\s*(?:से|to|–|-)\s*\d+\s*(?:सेकंड|सेकण्ड|seconds?)\s*\)?/gi,
+        " ",
+      )
+      .replace(/^[\s।.·|()–—]+/, "")
+      .replace(/^(?:से|तक|के बीच|from|to)\s+/i, "")
+      .trim();
+    if (cleaned) notes.add(cleaned);
+  }
+  return [...notes].join("\n");
+}
 function cleanTitle(value) {
   const title = withoutTiming(value);
   const pair = title.match(/^(.+?)\s*\(([^()]+)\)$/u);
@@ -143,15 +164,8 @@ export function studySheet(p, tab, label, hi, format, answers) {
       )
       .join("");
   }
-  const coverage = lecture
-    ? p.coverage
-        .split(/\r?\n/)
-        .map((line) =>
-          withoutTiming(line, true).replace(/^(?:से|तक|के बीच|from|to)\s+/i, ""),
-        )
-        .filter(Boolean)
-        .join("\n")
-    : p.coverage;
+  // Keep actual source limitations, not the model's per-clip processing log.
+  const coverage = lecture ? lectureWarnings(p.coverage) : p.coverage;
   const notes = prose(coverage) + (p.pdfAudit ? prose(p.pdfAudit) : "");
   return `<section class="sheet" lang="${hi ? "hi" : "en"}">
     <div class="sheet-banner"><div class="sheet-top"><strong>Unique Exam Tricks</strong><span>${date}</span></div>

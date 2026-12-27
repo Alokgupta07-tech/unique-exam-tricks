@@ -63,3 +63,13 @@ test("document page citations and non-video content survive unchanged", () => {
   assert.match(html, /Page 16<\/small>/);
   assert.match(html, /12:23–12:45/);
 });
+test("lecture summaries exclude the timestamp log and retain source warnings", () => {
+  const html = render({
+    ...pack,
+    coverage:
+      "00:00:00–00:12:47 · (10774 से 11564 सेकंड) तक का विवरण।\n00:12:47–00:25:34 · चित्र अस्पष्ट है।\nAudio unavailable.",
+  });
+  assert.doesNotMatch(html, /10774|11564|का विवरण/);
+  assert.match(html, /चित्र अस्पष्ट है/);
+  assert.match(html, /Audio unavailable/);
+});

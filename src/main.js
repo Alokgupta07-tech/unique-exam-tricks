@@ -27,6 +27,8 @@ import "@fontsource-variable/noto-sans-devanagari/index.css";
 import "./style.css";
 import "./studio.css";
 import "./print.css";
+import { creation } from "./creation.js";
+let videoPanel;
 import { studySheet } from "./print.js";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -728,6 +730,7 @@ function pdfAi(body) {
   const run = async () => {
     if (user?.id !== owner) throw Error("Sign in again.");
     if (busy !== status) {
+      videoPanel?.resume();
       busy = status;
       render();
     }
@@ -754,6 +757,7 @@ function pdfAi(body) {
       " " +
       seconds +
       (hi ? " सेकंड · टैब खुला रखें" : "s · Keep this tab open");
+    videoPanel?.wait(seconds, retrying);
     const notice = document.querySelector("main [role=status]");
     if (notice) notice.textContent = busy;
     else render();
@@ -976,6 +980,7 @@ async function generateNow(resume) {
     pendingReview = "",
     completed = 0,
     persisted = true;
+  if (!input) videoPanel = creation(isHindi(context.language));
   busy = "Reading your source…";
   render();
   try {
@@ -1148,6 +1153,7 @@ async function generateNow(resume) {
         if (cache[i - 1]) return cache[i - 1];
         if (progress) rememberLecture(active);
         const label = "Lecture " + i + "/" + count + " · " + range;
+        videoPanel?.section(i, count);
         busy = label;
         render();
         const expected = clip
@@ -1168,6 +1174,7 @@ async function generateNow(resume) {
             draft: result,
           });
         if (!clip || !result.mapped) {
+          videoPanel?.section(i, count, true);
           busy =
             label +
             " · " +
@@ -1232,6 +1239,7 @@ async function generateNow(resume) {
         if (user?.id !== owner) throw Error("Sign in again.");
         let missing = missingChapters(expected, result.sections);
         if (missing.length) {
+          videoPanel?.section(i, count, true);
           busy = label + " · Checking " + missing.length + " chapter(s)…";
           render();
           const repaired = await pdfAi({
@@ -1353,8 +1361,15 @@ async function generateNow(resume) {
     await reader?.close().catch(() => {});
     busy = "";
     render();
-    if (exportNotes && page === 5 && tab === 0)
-      document.querySelector('.reader-title [data-a="download"]')?.click();
+    const autoButton =
+      exportNotes &&
+      page === 5 &&
+      tab === 0 &&
+      !exporting &&
+      document.querySelector('.reader-title [data-a="download"]');
+    if (autoButton) autoButton.click();
+    videoPanel?.finish();
+    videoPanel = undefined;
   }
 }
 async function auditPdf(input, p) {
@@ -1846,6 +1861,9 @@ document.addEventListener("click", async (e) => {
         button = e.target.closest("button"),
         old = button.innerHTML;
       const hi = sheet.lang === "hi";
+      const panel = !busy && videoPanel ? videoPanel : creation(hi, false);
+      if (panel === videoPanel) videoPanel = undefined;
+      panel.page();
       exporting = button.disabled = true;
       button.textContent = hi ? "बन रहा है…" : "Preparing…";
       try {
@@ -1859,7 +1877,10 @@ document.addEventListener("click", async (e) => {
           $(".sheet-title").textContent +
             " - " +
             $(".sheet-kind").textContent.split("/")[0],
-          (n, total) => (button.textContent = "PDF · " + n + " / " + total),
+          (n, total) => {
+            panel.page(n, total);
+            button.textContent = "PDF · " + n + " / " + total;
+          },
         );
         if (button.isConnected) {
           link.className = "manual-save";
@@ -1877,6 +1898,7 @@ document.addEventListener("click", async (e) => {
             : "Couldn’t create PDF. Please try again.",
         );
       } finally {
+        panel.finish();
         exporting = button.disabled = false;
         button.innerHTML = old;
       }

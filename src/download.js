@@ -1,4 +1,5 @@
-import { PDFDocument, rgb } from "pdf-lib";
+import { video } from "./core.js";
+import { PDFDocument, rgb, PDFString } from "pdf-lib";
 import capture from "html2canvas";
 
 // Measure after font loading. Protect glyphs and equations at page boundaries,
@@ -75,6 +76,10 @@ export async function download(sheet, title, onProgress) {
         el.style.fontSize = available / el.scrollWidth + "em";
     }
     const edges = breaks(sheet);
+    const anchor = sheet.querySelector(".sheet-video");
+    const uri = video(anchor?.href);
+    const box = anchor?.getBoundingClientRect(),
+      origin = sheet.getBoundingClientRect();
     const pdf = await PDFDocument.create();
     pdf.setTitle(title);
     pdf.setCreator("Unique Exam Tricks");
@@ -145,6 +150,30 @@ export async function download(sheet, title, onProgress) {
             width,
             height: h,
           });
+          // The page artwork is rasterized, so add a native PDF link on top.
+          if (
+            uri &&
+            box &&
+            box.top - origin.top >= edges[i - 1] &&
+            box.top - origin.top < edges[i]
+          ) {
+            const scale = width / 680;
+            const x = 28 + (540 - width) / 2 + (box.left - origin.left) * scale;
+            const y = 810 - (box.bottom - origin.top - edges[i - 1]) * scale;
+            const annotation = pdf.context.obj({
+              Type: "Annot",
+              Subtype: "Link",
+              Rect: [
+                x - 2,
+                y - 2,
+                x + box.width * scale + 2,
+                y + box.height * scale + 2,
+              ],
+              Border: [0, 0, 0],
+              A: { Type: "Action", S: "URI", URI: PDFString.of(uri) },
+            });
+            page.node.addAnnot(pdf.context.register(annotation));
+          }
           page.drawLine({
             start: { x: 32, y: 33 },
             end: { x: 563, y: 33 },

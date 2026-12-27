@@ -1,3 +1,4 @@
+import { sourceInfo } from "./sourceInfo.js";
 // Strip navigation cues only. Preserve ordinary ratios, clock times, and units.
 const stamp = String.raw`(?:\d{1,3}:)?\d{1,3}:[0-5]\d`;
 const spans = new RegExp(
@@ -60,6 +61,7 @@ function cleanTitle(value) {
 }
 // All source text goes through the reader's escaping and inline formatting.
 export function studySheet(p, tab, label, hi, format, answers) {
+  const info = sourceInfo(p, hi);
   const tr = (en, hindi) => (hi ? hindi : en);
   const lecture =
     !p.pdfName &&
@@ -168,9 +170,17 @@ export function studySheet(p, tab, label, hi, format, answers) {
   const coverage = lecture ? lectureWarnings(p.coverage) : p.coverage;
   const notes = prose(coverage) + (p.pdfAudit ? prose(p.pdfAudit) : "");
   return `<section class="sheet" lang="${hi ? "hi" : "en"}">
-    <div class="sheet-banner"><div class="sheet-top"><strong>Unique Exam Tricks</strong><span>${date}</span></div>
+    <div class="sheet-banner"><div class="sheet-top"><strong>Unique Exam Tricks</strong><span>${tr("Notes created", "नोट्स बने")} · ${date}</span></div>
     <div class="sheet-kind">${label} <span> / </span> ${count} ${units}</div>
     <div class="sheet-title">${format((lecture ? cleanTitle(p.title) : p.title) || tr("Study notes", "अध्ययन नोट्स"))}</div>
+    ${
+      info.url || info.dates.length
+        ? `<div class="sheet-source">
+      ${info.url ? `<a class="sheet-video" href="${info.url}">${info.short}</a>` : ""}
+      ${info.dates.map((date) => `<span>${date}</span>`).join("")}
+    </div>`
+        : ""
+    }
     </div>
     ${content}
     ${notes ? `<div class="sheet-summary"><h4>${tr("Source notes", "स्रोत संबंधी जानकारी")}</h4>${notes}</div>` : ""}

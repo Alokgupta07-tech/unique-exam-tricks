@@ -1,3 +1,4 @@
+import { dateOnly } from "./sourceInfo.js";
 import {
   scheduled,
   countdown,
@@ -129,6 +130,7 @@ let user,
   mode = 0,
   pdf = false,
   durationText = "",
+  classDateText = "",
   chapterText = "",
   source = "",
   file,
@@ -438,6 +440,7 @@ function home() {
  <form id="create"><div class="source">${pdf ? `<label class="file">${icon(UploadCloud)}<span>${esc(file?.name || (hi ? "PDF चुनें" : "Choose a PDF or drop it here"))}</span><input type="file" accept="application/pdf" id="file"></label>` : `<input id="url" aria-label="YouTube link" placeholder="${hi ? "YouTube लिंक यहाँ डालें…" : "Paste a YouTube link here…"}" value="${esc(source)}">`}</div>
  ${pdf ? "" : `<label style="display:block;color:white;margin:12px 0">${hi ? "अवधि अपने आप मिलेगी · वैकल्पिक" : "Duration detected automatically · optional fallback"} <input id="duration" placeholder="HH:MM:SS or MM:SS" value="${esc(durationText)}" style="width:100%;padding:10px;color:#162348;background:white;border-radius:8px"></label>`}
  ${pdf ? "" : `<details style="color:white;margin-bottom:10px"><summary>${hi ? "अध्याय जाँच · वैकल्पिक" : "Chapter check · optional"}</summary><small>${hi ? "यदि YouTube से अध्याय नहीं मिलते, समय सहित सूची यहाँ डालें।" : "Paste timestamps if YouTube does not supply its chapter list."}</small><textarea id="chapters" aria-label="Chapter timestamps" rows="4" maxlength="32000" placeholder="0:00 Introduction&#10;05:00 Variables">${esc(chapterText)}</textarea></details>`}
+ <label class="class-date">${hi ? "कक्षा की तारीख (वैकल्पिक)" : "Class date (optional)"}<input type="date" id="lectureDay" value="${dateOnly(classDateText)}"></label>
  <div class="create"><select aria-label="Study format" id="mode">${modes.map((v, i) => `<option ${i === mode ? "selected" : ""} value="${v}">${hi ? ["विस्तृत नोट्स", "त्वरित रिवीजन", "पेपर विश्लेषण"][i] : v}</option>`).join("")}</select><button ${busy ? "disabled" : ""}>${icon(Sparkles, 17)} ${hi ? "बनाएँ" : "Generate"}</button></div>
  ${pdf ? `<small style="display:block;margin-top:10px;line-height:1.5;color:white">${hi ? "बनाएँ दबाने पर PDF और अध्ययन की प्राथमिकताएँ Gemini को भेजी जाएँगी। हर भाग के लिए 2 AI अनुरोध लगेंगे, जिनमें छूटे विषयों की जाँच शामिल है। केवल अधिकृत सामग्री साझा करें।" : "Generate sends your PDF and study preferences to Gemini. Each batch uses 2 AI requests, including an automatic check for missed topics. Only share material you have permission to use."}</small>` : ""}</form>
  </div></section>
@@ -599,6 +602,20 @@ function formatted(value) {
     .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
     .replace(/^#{1,5} (.+)$/gm, "<strong>$1</strong>");
 }
+const sourceOverrides = new WeakMap();
+function sourceEditor(p, hi) {
+  const info = sourceOverrides.get(p) || p;
+  return `<details class="source-editor"><summary>${hi ? "PDF का स्रोत और कक्षा की तारीख" : "PDF source and class date"}</summary>
+ <form id="pdf-source">
+ ${
+   p.pdfName
+     ? ""
+     : `<label>YouTube URL<input type="url" name="url" value="${esc(video(info.videoUrl) || "")}" placeholder="https://youtu.be/…"></label>
+ <label>${hi ? "अपलोड की तारीख" : "Upload date"}<input type="date" name="upload" value="${dateOnly(info.uploadDate)}"></label>`
+ }
+ <label>${hi ? "कक्षा की तारीख" : "Class date"}<input name="held" type="date" value="${dateOnly(info.classDate)}"></label>
+ <button class="outline">${hi ? "इस सत्र में लागू करें" : "Apply for this session"}</button></form></details>`;
+}
 function reader() {
   const p = data.packs[pack];
   const hi =
@@ -631,12 +648,13 @@ function reader() {
           : " · Saved"
         : "");
   return `<div class="row reader-title"><h1 lang="${hi ? "hi" : "en"}">${formatted(p.title)}</h1>${btn("download", icon(Download) + (tab === 0 && savedOnly ? (hi ? " पूरे नोट्स की PDF" : " Download full notes PDF") : hi ? " PDF डाउनलोड करें" : " Download PDF"), "primary")}</div>
+ ${sourceEditor(p, hi)}
  <div class="tools">${tabs.map((s, i) => btn("tab" + i, s, i === tab ? "active" : "")).join("")}${btn("ask", hi ? "AI से पूछें" : "Ask tutor", "primary")}</div>
  ${user && !busy && tab === 0 && !savedOnly && (p.pdfName || /\.pdf$/i.test(p.title)) && !p.pdfAudit ? `<button type="button" data-a="audit" class="outline">${hi ? "छूटे विषयों की जाँच करें" : "Check for missed topics"}</button><input hidden id="auditFile" type="file" accept="application/pdf">` : ""}
  ${p.pdfAudit ? `<p class="notice">${esc(p.pdfAudit)}</p>` : ""}
  <section class="panel document${data.largeType ? " large-type" : ""}" lang="${hi ? "hi" : "en"}"><div class="row"><h2>${label}</h2><div class="reader-actions"><button class="type-toggle" type="button" aria-label="${hi ? "बड़े अक्षर" : "Large text"}" aria-pressed="${!!data.largeType}" data-a="type">A<span>A</span></button>${tab < 2 && starred ? btn("saved", savedOnly ? (hi ? "सभी विषय" : "All topics") : icon(Bookmark, 16) + (hi ? "सहेजे गए" : "Saved") + " (" + starred + ")", "outline") : ""}</div></div><p class="notice">${formatted(p.coverage)}\n${hi ? "मूल सामग्री से मिलान करें। AI से गलतियाँ हो सकती हैं। परीक्षा के संभावित प्रश्न केवल अनुमान हैं।" : "Check references against your source. AI can miss topics or make mistakes. Exam priorities are estimates."}</p>
  ${tab < 2 ? sections.map((s) => `<article><div class="row"><small>${formatted(lectureSourceLabel(s.source))}</small>${btn("star" + p.sections.indexOf(s), icon(Bookmark, 16) + (s.starred ? (hi ? "सहेजा" : "Saved") : hi ? "सहेजें" : "Save topic"), s.starred ? "marked" : "link")}</div><h3>${formatted(s.topic)}</h3><p>${formatted(tab ? s.revision : detail(s))}</p></article>`).join("") : tab === 2 ? "<p>" + formatted(p.patterns) + "</p>" : tab === 3 ? flashcard(p, hi) : quiz(list, hi)}</section>
- ${studySheet({ ...p, sections: (tab === 0 ? p.sections : sections).map((s) => ({ ...s, source: lectureSourceLabel(s.source) })), quiz: list }, tab, tab === 0 ? tabs[0] : label, hi, formatted, answers)}`;
+ ${studySheet({ ...p, ...sourceOverrides.get(p), sections: (tab === 0 ? p.sections : sections).map((s) => ({ ...s, source: lectureSourceLabel(s.source) })), quiz: list }, tab, tab === 0 ? tabs[0] : label, hi, formatted, answers)}`;
 }
 function quiz(list, hi) {
   if (q === list.length)
@@ -933,6 +951,7 @@ async function generateNow(resume) {
   if (busy) return;
   if (!pdf && !video(source))
     return toast("Paste a valid public YouTube link.");
+  const held = dateOnly(resume?.held ?? classDateText);
   let duration = resume?.duration ?? seconds(durationText);
   let chapters = resume?.chapters ?? parseChapters(chapterText);
   if (!pdf && mode === 0 && chapterText.trim() && !chapters.length)
@@ -1070,11 +1089,11 @@ async function generateNow(resume) {
       };
     } else {
       const owner = user.id;
+      const metadata = ai({ mode: "Duration", url }).catch(() => null);
       if (focus === 0 && !resume) {
         busy = "Detecting YouTube duration…";
         render();
         try {
-          const metadata = ai({ mode: "Duration", url });
           duration = await Promise.any([
             playerDuration(url),
             metadata.then((r) => {
@@ -1119,6 +1138,7 @@ async function generateNow(resume) {
         url,
         duration,
         chapters,
+        held,
         profile: JSON.stringify(context),
       };
       if (progress) rememberLecture(active);
@@ -1267,8 +1287,13 @@ async function generateNow(resume) {
           "\n" +
           result.coverage;
       }
+      const meta = await metadata;
+      result.videoUrl = url;
+      result.uploadDate = dateOnly(meta?.uploadDate);
+      result.publishedDate = dateOnly(meta?.publishedDate);
       exportNotes = focus === 0;
     }
+    result.classDate = held;
     result.date = day();
     result.language = context.language;
     data.packs.unshift(result);
@@ -1279,6 +1304,7 @@ async function generateNow(resume) {
     savedOnly = false;
     reviewing = false;
     tab = focus;
+    classDateText = "";
     durationText = "";
     chapterText = "";
     source = "";
@@ -1438,6 +1464,7 @@ document.addEventListener("input", (e) => {
     source = e.target.value;
   }
   if (e.target.id === "chapters") chapterText = e.target.value;
+  if (e.target.id === "lectureDay") classDateText = e.target.value;
   if (e.target.id === "duration") durationText = e.target.value;
 });
 document.addEventListener("change", (e) => {
@@ -1469,6 +1496,30 @@ document.addEventListener("submit", async (e) => {
   const params = Object.fromEntries(new FormData(e.target));
   try {
     switch (e.target.id) {
+      case "pdf-source": {
+        const p = data.packs[pack];
+        const url = video(params.url);
+        if (params.url && !url) throw Error("Enter a valid YouTube link.");
+        if (params.upload && !url)
+          throw Error("Add the YouTube link for this upload date.");
+        const old = sourceOverrides.get(p) || p;
+        const same = video(old.videoUrl) === url;
+        const meta =
+          url && !params.upload && !same && user
+            ? await ai({ mode: "Duration", url }).catch(() => null)
+            : null;
+        sourceOverrides.set(p, {
+          videoUrl: url,
+          classDate: dateOnly(params.held),
+          uploadDate: dateOnly(params.upload || meta?.uploadDate),
+          publishedDate: dateOnly(
+            same ? old.publishedDate : meta?.publishedDate,
+          ),
+        });
+        render();
+        toast("PDF source updated for this session.");
+        break;
+      }
       case "create":
         await generate();
         break;

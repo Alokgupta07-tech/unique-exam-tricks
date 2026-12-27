@@ -358,3 +358,59 @@
 .sheet-note {
   font-size: 12px;
 }
+.sheet-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  border-top: 1px solid #38536a;
+  margin-top: 14px;
+  padding-top: 10px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #f1f6fc;
+  font-weight: 600;
+}
+.sheet-source a {
+  color: #85f2d9;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+.source-editor {
+  margin: 12px 0;
+  color: inherit;
+}
+.source-editor summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.source-editor form,
+.class-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin: 10px 0;
+}
+.source-editor label {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.source-editor input,
+.class-date input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.class-date {
+  color: white;
+  align-items: center;
+}
+.class-date input {
+  width: auto;
+  max-width: 100%;
+  background: white;
+  color: #162348;
+  padding: 8px;
+  border-radius: 8px;
+}

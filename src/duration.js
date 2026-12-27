@@ -1,3 +1,4 @@
+import { dateOnly } from "./sourceInfo.js";
 import { parseChapters } from "./lecture.js";
 import { video } from "./core.js";
 
@@ -30,6 +31,7 @@ export async function lectureMetadata(raw, key, get = fetch) {
         if (duration)
           return {
             duration,
+            publishedDate: dateOnly(item.snippet?.publishedAt),
             chapters: parseChapters(item?.snippet?.description || ""),
           };
       }
@@ -50,5 +52,16 @@ export async function lectureMetadata(raw, key, get = fetch) {
   } catch {
     /* Duration remains usable when the description is malformed. */
   }
-  return { duration: seconds, chapters: parseChapters(description) };
+  function metaDate(name) {
+    const meta = html.match(
+      new RegExp("<meta\\b[^>]*itemprop=[\"']" + name + "[\"'][^>]*>", "i"),
+    )?.[0];
+    return dateOnly(meta?.match(/\bcontent=["']([^"']+)["']/i)?.[1]);
+  }
+  return {
+    duration: seconds,
+    chapters: parseChapters(description),
+    uploadDate: metaDate("uploadDate"),
+    publishedDate: metaDate("datePublished"),
+  };
 }

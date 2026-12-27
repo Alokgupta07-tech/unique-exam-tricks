@@ -1,4 +1,4 @@
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, rgb } from "pdf-lib";
 import capture from "html2canvas";
 
 // Measure after font loading. Protect glyphs and equations at page boundaries,
@@ -16,7 +16,7 @@ function breaks(sheet) {
       spans.push([Math.round(rect.top - top), Math.round(rect.bottom - top)]);
   }
   for (const block of sheet.querySelectorAll(
-    ".sheet-summary,.sheet-head,.sheet-note,.katex,li,h2,h4",
+    ".sheet-banner,.sheet-recall,.sheet-head,.sheet-note,.katex,li,h2,h4",
   ))
     protect(block.getBoundingClientRect());
   // Adjacent topics share a fractional boundary. Snap both ends identically.
@@ -145,10 +145,22 @@ export async function download(sheet, title, onProgress) {
             width,
             height: h,
           });
-          page.drawText("UNIQUE EXAM TRICKS", { x: 32, y: 20, size: 8 });
+          page.drawLine({
+            start: { x: 32, y: 33 },
+            end: { x: 563, y: 33 },
+            thickness: 0.6,
+            color: rgb(0.8, 0.85, 0.89),
+          });
+          page.drawText("UNIQUE EXAM TRICKS", {
+            x: 32,
+            y: 17,
+            size: 8,
+            color: rgb(0.17, 0.31, 0.41),
+          });
           page.drawText(i + " / " + (edges.length - 1), {
             x: 522,
-            y: 20,
+            y: 17,
+            color: rgb(0.06, 0.38, 0.38),
             size: 9,
           });
         }

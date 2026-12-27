@@ -1,6 +1,51 @@
+// Strip navigation cues only. Preserve ordinary ratios, clock times, and units.
+const stamp = String.raw`(?:\d{1,3}:)?\d{1,3}:[0-5]\d`;
+const spans = new RegExp(
+  String.raw`(?:from\s+)?(?:\[|\()?\b` +
+    stamp +
+    String.raw`\s*(?:[–—−-]|to|through|से)\s*` +
+    stamp +
+    String.raw`\b(?:\s*तक)?(?:\]|\))?`,
+  "gi",
+);
+const marker = new RegExp(
+  String.raw`(?:\[|\()` +
+    stamp +
+    String.raw`(?:\]|\))|(?:^|\s)(?:timestamp|timecode|वीडियो समय)\s*:?\s*` +
+    stamp +
+    String.raw`\b`,
+  "gi",
+);
+export function withoutTiming(value, source = false) {
+  let text = String(value ?? "")
+    .replace(spans, "")
+    .replace(marker, " ")
+    .replace(/(^|\s)\d{1,3}:[0-5]\d:[0-5]\d(?=\s|[.,;·|]|$)/gm, "$1")
+    .replace(/^[ \t]*\d{1,3}:[0-5]\d[ \t]*[|·–—][ \t]*/gm, "");
+  if (source)
+    text = text.replace(
+      new RegExp(String.raw`\b` + stamp + String.raw`\b`, "g"),
+      "",
+    );
+  return text
+    .replace(/^[\s·|,;–—]+|[\s·|,;–—]+$/g, "")
+    .replace(/^[·|\s]*$/gm, "")
+    .trim();
+}
+function cleanTitle(value) {
+  const title = withoutTiming(value);
+  const pair = title.match(/^(.+?)\s*\(([^()]+)\)$/u);
+  return pair && pair[1].trim() === pair[2].trim() ? pair[1].trim() : title;
+}
 // All source text goes through the reader's escaping and inline formatting.
 export function studySheet(p, tab, label, hi, format, answers) {
   const tr = (en, hindi) => (hi ? hindi : en);
+  const lecture =
+    !p.pdfName &&
+    (p.sections.some((s) => /\b\d+:\d{2}/.test(s.source)) ||
+      /\d+:\d{2}[:–-]/.test(p.coverage));
+  const clean = (value) =>
+    lecture ? withoutTiming(value) : String(value ?? "");
   const number = (i) => String(i + 1).padStart(2, "0");
   function prose(value) {
     const blocks = [];
@@ -10,7 +55,7 @@ export function studySheet(p, tab, label, hi, format, answers) {
       bullets = [];
     };
     // Keep display equations in one text node for the math renderer.
-    const lines = String(value ?? "")
+    const lines = clean(value)
       .replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]/g, (equation) =>
         equation.replace(/\r?\n/g, " "),
       )
@@ -33,11 +78,16 @@ export function studySheet(p, tab, label, hi, format, answers) {
     flush();
     return blocks.join("");
   }
-  function topic(i, title, ref, content) {
+  function topic(i, title, ref, content, revision = "") {
+    const reference = lecture ? withoutTiming(ref, true) : ref;
+    const takeaway = clean(revision);
+    const heading =
+      (lecture ? cleanTitle(title) : title) ||
+      tr("Topic", "विषय") + " " + number(i);
     return `<article class="sheet-topic${content.length < 800 ? " compact" : ""}">
       <div class="sheet-head"><b>${number(i)}</b>
-      ${ref ? `<small>${format(ref)}</small>` : ""}<h3>${format(title)}</h3></div>
-      ${content}</article>`;
+      ${reference ? `<small>${format(reference)}</small>` : ""}<h3>${format(heading)}</h3></div>
+      ${content}${takeaway ? `<div class="sheet-recall"><div class="recall-label">${tr("Key point", "याद रखें")}</div>${prose(takeaway)}</div>` : ""}</article>`;
   }
   const count = tab === 4 ? p.quiz.length : p.sections.length;
   const units =
@@ -59,7 +109,7 @@ export function studySheet(p, tab, label, hi, format, answers) {
           i,
           v.question,
           "",
-          `<ol type="A">${v.options.map((o) => "<li>" + format(o) + "</li>").join("")}</ol>`,
+          `<ol type="A">${v.options.map((o) => "<li>" + format(clean(o)) + "</li>").join("")}</ol>`,
         ),
       )
       .join("");
@@ -81,29 +131,35 @@ export function studySheet(p, tab, label, hi, format, answers) {
   } else {
     content = p.sections
       .map((s, i) =>
-        topic(i, s.topic, s.source, prose(tab === 0 ? s.detail : s.revision)),
+        topic(
+          i,
+          s.topic,
+          s.source,
+          prose(tab === 0 ? s.detail : s.revision),
+          tab === 0 && s.revision?.trim() !== s.detail?.trim()
+            ? s.revision
+            : "",
+        ),
       )
       .join("");
   }
-  // Collapse repeated batch labels in the print summary; retain warnings and full detail in the reader.
-  const ranges = [...p.coverage.matchAll(/^(?:Pages|पृष्ठ) (\d+)–(\d+) ·/gm)];
-  const coverage =
-    ranges.length > 2
-      ? tr("PDF pages ", "PDF पृष्ठ ") +
-        ranges[0][1] +
-        "–" +
-        ranges.at(-1)[2] +
-        tr(
-          " processed. See the study pack for individual batch reports and limitations.",
-          " संसाधित। हर भाग की रिपोर्ट और सीमाएँ स्टडी पैक में देखें।",
+  const coverage = lecture
+    ? p.coverage
+        .split(/\r?\n/)
+        .map((line) =>
+          withoutTiming(line, true).replace(/^(?:से|तक|के बीच|from|to)\s+/i, ""),
         )
-      : p.coverage;
+        .filter(Boolean)
+        .join("\n")
+    : p.coverage;
+  const notes = prose(coverage) + (p.pdfAudit ? prose(p.pdfAudit) : "");
   return `<section class="sheet" lang="${hi ? "hi" : "en"}">
-    <div class="sheet-top"><strong>Unique Exam Tricks</strong><span>${date}</span></div>
+    <div class="sheet-banner"><div class="sheet-top"><strong>Unique Exam Tricks</strong><span>${date}</span></div>
     <div class="sheet-kind">${label} <span> / </span> ${count} ${units}</div>
-    <div class="sheet-title">${format(p.title)}</div>
-    <div class="sheet-summary"><b>${tr("Coverage", "पाठ का सार")}</b>${prose(coverage) + (p.pdfAudit ? prose(p.pdfAudit) : "")}</div>
+    <div class="sheet-title">${format((lecture ? cleanTitle(p.title) : p.title) || tr("Study notes", "अध्ययन नोट्स"))}</div>
+    </div>
     ${content}
+    ${notes ? `<div class="sheet-summary"><h4>${tr("Source notes", "स्रोत संबंधी जानकारी")}</h4>${notes}</div>` : ""}
     <div class="sheet-note">${tr("AI-generated study aid. Check facts against the source. Exam priorities are estimates.", "AI से तैयार सामग्री का मूल स्रोत से मिलान करें। परीक्षा के संभावित प्रश्न केवल अनुमान हैं।")}</div>
     </section>`;
 }

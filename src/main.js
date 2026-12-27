@@ -630,13 +630,13 @@ function reader() {
           ? " · सहेजे गए"
           : " · Saved"
         : "");
-  return `<div class="row reader-title"><h1 lang="${hi ? "hi" : "en"}">${formatted(p.title)}</h1>${btn("download", icon(Download) + (hi ? " PDF डाउनलोड करें" : " Download PDF"), "primary")}</div>
+  return `<div class="row reader-title"><h1 lang="${hi ? "hi" : "en"}">${formatted(p.title)}</h1>${btn("download", icon(Download) + (tab === 0 && savedOnly ? (hi ? " पूरे नोट्स की PDF" : " Download full notes PDF") : hi ? " PDF डाउनलोड करें" : " Download PDF"), "primary")}</div>
  <div class="tools">${tabs.map((s, i) => btn("tab" + i, s, i === tab ? "active" : "")).join("")}${btn("ask", hi ? "AI से पूछें" : "Ask tutor", "primary")}</div>
  ${user && !busy && tab === 0 && !savedOnly && (p.pdfName || /\.pdf$/i.test(p.title)) && !p.pdfAudit ? `<button type="button" data-a="audit" class="outline">${hi ? "छूटे विषयों की जाँच करें" : "Check for missed topics"}</button><input hidden id="auditFile" type="file" accept="application/pdf">` : ""}
  ${p.pdfAudit ? `<p class="notice">${esc(p.pdfAudit)}</p>` : ""}
  <section class="panel document${data.largeType ? " large-type" : ""}" lang="${hi ? "hi" : "en"}"><div class="row"><h2>${label}</h2><div class="reader-actions"><button class="type-toggle" type="button" aria-label="${hi ? "बड़े अक्षर" : "Large text"}" aria-pressed="${!!data.largeType}" data-a="type">A<span>A</span></button>${tab < 2 && starred ? btn("saved", savedOnly ? (hi ? "सभी विषय" : "All topics") : icon(Bookmark, 16) + (hi ? "सहेजे गए" : "Saved") + " (" + starred + ")", "outline") : ""}</div></div><p class="notice">${formatted(p.coverage)}\n${hi ? "मूल सामग्री से मिलान करें। AI से गलतियाँ हो सकती हैं। परीक्षा के संभावित प्रश्न केवल अनुमान हैं।" : "Check references against your source. AI can miss topics or make mistakes. Exam priorities are estimates."}</p>
  ${tab < 2 ? sections.map((s) => `<article><div class="row"><small>${formatted(lectureSourceLabel(s.source))}</small>${btn("star" + p.sections.indexOf(s), icon(Bookmark, 16) + (s.starred ? (hi ? "सहेजा" : "Saved") : hi ? "सहेजें" : "Save topic"), s.starred ? "marked" : "link")}</div><h3>${formatted(s.topic)}</h3><p>${formatted(tab ? s.revision : detail(s))}</p></article>`).join("") : tab === 2 ? "<p>" + formatted(p.patterns) + "</p>" : tab === 3 ? flashcard(p, hi) : quiz(list, hi)}</section>
- ${studySheet({ ...p, sections: sections.map((s) => ({ ...s, source: lectureSourceLabel(s.source), detail: detail(s) })), quiz: list }, tab, label, hi, formatted, answers)}`;
+ ${studySheet({ ...p, sections: (tab === 0 ? p.sections : sections).map((s) => ({ ...s, source: lectureSourceLabel(s.source) })), quiz: list }, tab, tab === 0 ? tabs[0] : label, hi, formatted, answers)}`;
 }
 function quiz(list, hi) {
   if (q === list.length)

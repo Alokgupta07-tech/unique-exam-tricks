@@ -230,3 +230,131 @@
 .sheet.exporting .katex-display {
   overflow: visible;
 }
+
+/* The same type scale is used for browser printing and the one-click PDF. */
+.sheet,
+.sheet:lang(hi) {
+  --accent: #143453;
+  --teal: #07685e;
+  font-size: 16px;
+  line-height: 1.66;
+  font-family:
+    "Plus Jakarta Sans Variable", "Noto Sans Devanagari Variable", sans-serif;
+}
+.sheet:lang(hi) {
+  font-size: 17px;
+  line-height: 1.68;
+}
+.sheet-banner {
+  background: #112e49;
+  border-left: 6px solid #15b5a4;
+  padding: 18px 24px 23px;
+  margin: 0 0 10px;
+  break-inside: avoid;
+}
+.sheet-top {
+  border: 0;
+  padding: 0 0 14px;
+  color: #fff;
+}
+.sheet-top strong {
+  letter-spacing: 0.2px;
+  font-size: 14px;
+}
+.sheet-top span {
+  color: #d1dfec;
+  font-size: 13px;
+}
+.sheet-kind,
+.sheet-kind span {
+  color: #70e1cc;
+  font-size: 14px;
+}
+.sheet-title {
+  color: white;
+  font-size: 29px;
+  line-height: 1.4;
+  margin: 6px 0 0;
+}
+.sheet-topic {
+  padding: 17px 2px 18px 48px;
+  border-top: 1px solid #cfdce4;
+}
+.sheet-banner + .sheet-topic {
+  border-top: none;
+}
+.sheet-head b {
+  left: -48px;
+  top: 0;
+  color: #fff;
+  background: #116b66;
+  border-radius: 7px;
+  line-height: 33px;
+  width: 37px;
+  font-size: 14px;
+}
+.sheet h3 {
+  font-size: 20px;
+  line-height: 1.46;
+  color: #112e49;
+  margin-bottom: 7px;
+}
+.sheet h4 {
+  font-size: 16px;
+}
+.sheet p,
+.sheet li {
+  font-weight: 475;
+  color: #21374a;
+}
+.sheet p strong,
+.sheet li strong {
+  color: #063f49;
+  background: #fff0b5;
+  font-weight: 800;
+}
+.sheet-recall {
+  margin: 11px 0 0;
+  padding: 9px 14px 11px;
+  background: #ecf8f5;
+  border-left: 3px solid #148777;
+  break-inside: avoid;
+}
+.sheet-recall .recall-label {
+  color: #075e54;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.5;
+  break-after: avoid;
+}
+.sheet-recall p,
+.sheet-recall li {
+  font-size: 15px;
+  font-weight: 600;
+  color: #123f41;
+  margin-top: 2px;
+  line-height: 1.55;
+}
+.sheet-recall ul {
+  margin: 0;
+}
+.sheet-summary {
+  background: white;
+  border: 0;
+  border-top: 2px solid #183d56;
+  padding: 0 0 8px;
+  margin-top: 10px;
+  break-inside: auto;
+}
+.sheet-summary p {
+  color: #42596d;
+  font-size: 14px;
+  line-height: 1.58;
+}
+.sheet-summary h4 {
+  margin: 12px 0 6px;
+  color: var(--teal);
+}
+.sheet-note {
+  font-size: 12px;
+}

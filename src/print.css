@@ -3,7 +3,7 @@
 }
 @page {
   size: A4 portrait;
-  margin: 17mm 17mm 21mm;
+  margin: 10mm 13mm 14mm;
   @bottom-left {
     content: "UNIQUE EXAM TRICKS";
     font:
@@ -46,335 +46,187 @@
     display: block;
   }
 }
-@media all {
-  .sheet {
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
-    color: #192846;
-    font-size: 11pt;
-    line-height: 1.58;
-    padding: 1mm 1.5mm;
-    --accent: #3f49b6;
-    --teal: #086c70;
-    orphans: 3;
-    widows: 3;
-  }
-  .sheet:lang(hi) {
-    font-size: 11.5pt;
-    line-height: 1.57;
-  }
-  .sheet-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    border-top: 1.1mm solid var(--accent);
-    padding: 3mm 0 5mm;
-    color: var(--accent);
-    break-after: avoid;
-  }
-  .sheet-top strong {
-    font-size: 11pt;
-    font-weight: 800;
-  }
-  .sheet-top span,
-  .sheet small {
-    font-size: 9pt;
-    font-weight: 600;
-    color: #52617c;
-  }
-  .sheet-kind {
-    font-size: 10pt;
-    color: var(--teal);
-    font-weight: 750;
-    break-after: avoid;
-  }
-  .sheet-kind span {
-    color: #95a2b7;
-    margin: 0 1.2mm;
-  }
-  .sheet-title {
-    margin: 1.6mm 0 5mm;
-    font-weight: 800;
-    font-size: 21pt;
-    line-height: 1.33;
-    text-wrap: balance;
-    break-after: avoid;
-  }
-  .sheet-summary {
-    border-left: 1mm solid var(--teal);
-    background: #edf7f7;
-    padding: 2.8mm 4mm;
-    margin-bottom: 4mm;
-    font-size: 10.5pt;
-    break-inside: avoid;
-  }
-  .sheet-summary b {
-    color: #075d63;
-    font-size: 10pt;
-    display: block;
-    break-after: avoid;
-  }
-  .sheet p,
-  .sheet li {
-    margin: 1.2mm 0 0;
-    line-height: inherit;
-    font-weight: 450;
-    color: #253653;
-    white-space: normal;
-  }
-  .sheet p strong,
-  .sheet b {
-    font-weight: 750;
-  }
-  .sheet-topic {
-    padding: 3.2mm 0 3.4mm 13mm;
-    border-top: 0.28mm solid #d6deec;
-    position: relative;
-  }
-  .sheet-topic.compact {
-    break-inside: avoid;
-  }
-  .sheet-head {
-    position: relative;
-    break-inside: avoid;
-    break-after: avoid;
-  }
-  .sheet-head b {
-    position: absolute;
-    left: -13mm;
-    top: 0;
-    display: block;
-    text-align: center;
-    width: 9mm;
-    line-height: 9mm;
-    border-radius: 2mm;
-    background: #ecefff;
-    color: var(--accent);
-    font-size: 11pt;
-    font-weight: 800;
-  }
-  .sheet-head small {
-    display: block;
-    color: var(--teal);
-    margin-bottom: 1mm;
-  }
-  .sheet :is(h2, h3, h4) {
-    line-height: 1.42;
-    letter-spacing: normal;
-    break-after: avoid;
-    font-weight: 750;
-  }
-  .sheet h2 {
-    font-size: 16pt;
-    margin: 6mm 0 3mm;
-    color: var(--accent);
-  }
-  .sheet h3 {
-    font-size: 13pt;
-    margin: 0 0 1.5mm;
-  }
-  .sheet h4 {
-    font-size: 11pt;
-    margin: 3mm 0 1mm;
-    color: var(--accent);
-  }
-  .sheet :is(ul, ol) {
-    margin: 1.5mm 0;
-    padding-left: 6mm;
-  }
-  .sheet li {
-    padding-left: 1mm;
-    break-inside: avoid;
-  }
-  .sheet li::marker {
-    color: var(--accent);
-    font-weight: 750;
-  }
-  .sheet-patterns p {
-    margin-bottom: 3mm;
-  }
-  .sheet-patterns p:first-child {
-    break-after: avoid;
-  }
-  .sheet-note {
-    border-top: 0.3mm solid #cbd5e5;
-    color: #52617c;
-    font-size: 9pt;
-    padding: 3mm 0 0;
-    break-inside: avoid;
-    break-before: avoid;
-  }
-  .sheet .katex-display {
-    margin: 2mm 0;
-    break-inside: avoid;
-  }
-  .sheet .katex {
-    font-size: 1.03em;
-  }
-  .sheet .katex-display > .katex {
-    white-space: normal;
-  }
-}
 
+/* Shared A4 typography for printing and the download canvas. */
+.sheet {
+  --accent: #143453;
+  --teal: #07685e;
+  color: #162334;
+  background: white;
+  overflow-wrap: anywhere;
+  font-family:
+    "Plus Jakarta Sans Variable", "Noto Sans Devanagari Variable", sans-serif;
+  font-size: 13.5px;
+  line-height: 1.36;
+  orphans: 2;
+  widows: 2;
+  padding: 0 4px;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.sheet:lang(hi) {
+  font-size: 14px;
+  line-height: 1.44;
+}
 .sheet.exporting {
   display: block;
   position: absolute;
   left: -10000px;
   top: 0;
-  width: 680px;
-  background: white;
-  overflow-wrap: anywhere;
-  font-family:
-    "Plus Jakarta Sans Variable", "Noto Sans Devanagari Variable", sans-serif;
-}
-.sheet.exporting .katex-display {
-  overflow: visible;
-}
-
-/* The same type scale is used for browser printing and the one-click PDF. */
-.sheet,
-.sheet:lang(hi) {
-  --accent: #143453;
-  --teal: #07685e;
-  font-size: 16px;
-  line-height: 1.66;
-  font-family:
-    "Plus Jakarta Sans Variable", "Noto Sans Devanagari Variable", sans-serif;
-}
-.sheet:lang(hi) {
-  font-size: 17px;
-  line-height: 1.68;
+  box-sizing: border-box;
+  width: 720px;
 }
 .sheet-banner {
-  background: #112e49;
-  border-left: 6px solid #15b5a4;
-  padding: 18px 24px 23px;
-  margin: 0 0 10px;
   break-inside: avoid;
+  padding-bottom: 6px;
+  border-top: 2px solid var(--teal);
+}
+.sheet-top,
+.sheet-source {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-weight: 600;
 }
 .sheet-top {
-  border: 0;
-  padding: 0 0 14px;
-  color: #fff;
+  justify-content: space-between;
+  padding: 4px 0 1px;
+  color: var(--accent);
 }
-.sheet-top strong {
-  letter-spacing: 0.2px;
-  font-size: 14px;
-}
-.sheet-top span {
-  color: #d1dfec;
-  font-size: 13px;
+.sheet-top span,
+.sheet small,
+.sheet-note {
+  font-size: 12px;
+  color: #42536a;
 }
 .sheet-kind,
-.sheet-kind span {
-  color: #70e1cc;
-  font-size: 14px;
+.sheet-source,
+.sheet-source a,
+.sheet-head small {
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 650;
+}
+.sheet-source a {
+  text-decoration: underline;
+  white-space: nowrap;
 }
 .sheet-title {
-  color: white;
-  font-size: 29px;
-  line-height: 1.4;
-  margin: 6px 0 0;
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 800;
+  color: var(--accent);
+  margin: 2px 0;
 }
 .sheet-topic {
-  padding: 17px 2px 18px 48px;
-  border-top: 1px solid #cfdce4;
+  border-top: 1px solid #cad3db;
+  padding: 6px 0;
 }
-.sheet-banner + .sheet-topic {
-  border-top: none;
+.sheet-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  position: relative;
+  padding-left: 32px;
+  break-inside: avoid;
+  break-after: avoid;
 }
 .sheet-head b {
-  left: -48px;
+  position: absolute;
+  left: 0;
   top: 0;
-  color: #fff;
-  background: #116b66;
-  border-radius: 7px;
-  line-height: 33px;
-  width: 37px;
+  color: var(--teal);
   font-size: 14px;
+  font-weight: 800;
+}
+.sheet-head small {
+  display: block;
+  order: 1;
+  margin-left: auto;
+  max-width: 36%;
+  text-align: right;
+}
+.sheet :is(h2, h3, h4) {
+  line-height: 1.32;
+  letter-spacing: normal;
+  break-after: avoid;
+  font-weight: 750;
+  color: var(--accent);
+}
+.sheet h2 {
+  font-size: 18px;
+  margin: 6px 0 3px;
 }
 .sheet h3 {
-  font-size: 20px;
-  line-height: 1.46;
-  color: #112e49;
-  margin-bottom: 7px;
+  font-size: 16px;
+  margin: 0 0 2px;
 }
 .sheet h4 {
-  font-size: 16px;
+  font-size: 1em;
+  margin: 4px 0 1px;
 }
 .sheet p,
 .sheet li {
-  font-weight: 475;
-  color: #21374a;
+  margin: 2px 0 0;
+  line-height: inherit;
+  font-size: inherit;
+  font-weight: 450;
+  color: inherit;
+  white-space: normal;
+}
+.sheet :is(ul, ol) {
+  margin: 2px 0;
+  padding-left: 22px;
+}
+.sheet li::marker {
+  color: var(--teal);
+  font-weight: 750;
 }
 .sheet p strong,
 .sheet li strong {
-  color: #063f49;
-  background: #fff0b5;
   font-weight: 800;
+  color: #102e49;
 }
-.sheet-recall {
-  margin: 11px 0 0;
-  padding: 9px 14px 11px;
-  background: #ecf8f5;
-  border-left: 3px solid #148777;
-  break-inside: avoid;
+.sheet-recall,
+.sheet-summary {
+  border-left: 2px solid var(--teal);
+  padding: 2px 7px;
+  margin-top: 4px;
+  font-size: 0.96em;
 }
 .sheet-recall .recall-label {
-  color: #075e54;
-  font-size: 14px;
+  display: inline;
   font-weight: 800;
-  line-height: 1.5;
+  color: var(--teal);
+  margin-right: 6px;
   break-after: avoid;
 }
-.sheet-recall p,
-.sheet-recall li {
-  font-size: 15px;
-  font-weight: 600;
-  color: #123f41;
-  margin-top: 2px;
-  line-height: 1.55;
-}
-.sheet-recall ul {
-  margin: 0;
+.sheet-recall .recall-label + p {
+  display: inline;
 }
 .sheet-summary {
-  background: white;
-  border: 0;
-  border-top: 2px solid #183d56;
-  padding: 0 0 8px;
-  margin-top: 10px;
-  break-inside: auto;
-}
-.sheet-summary p {
-  color: #42596d;
-  font-size: 14px;
-  line-height: 1.58;
+  margin: 2px 0 5px;
 }
 .sheet-summary h4 {
-  margin: 12px 0 6px;
-  color: var(--teal);
+  margin-top: 0;
 }
 .sheet-note {
-  font-size: 12px;
+  border-top: 1px solid #cad3db;
+  padding-top: 4px;
+  break-inside: avoid;
+  break-before: avoid;
 }
-.sheet-source {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 18px;
-  border-top: 1px solid #38536a;
-  margin-top: 14px;
-  padding-top: 10px;
-  font-size: 14px;
-  line-height: 1.55;
-  color: #f1f6fc;
-  font-weight: 600;
+.sheet .katex-display {
+  margin: 4px 0;
+  break-inside: avoid;
+  overflow: visible;
 }
-.sheet-source a {
-  color: #85f2d9;
-  text-decoration: underline;
-  white-space: nowrap;
+.sheet .katex {
+  font-size: 1.03em;
+}
+.sheet .katex-display > .katex {
+  white-space: normal;
 }
 .source-editor {
   margin: 12px 0;

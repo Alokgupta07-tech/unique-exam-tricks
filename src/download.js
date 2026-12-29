@@ -4,41 +4,38 @@ import capture from "html2canvas";
 
 // Measure after font loading. Protect glyphs and equations at page boundaries,
 // and keep short topics together when they fit on the next page.
-function breaks(sheet) {
-  const height = 945,
-    top = sheet.getBoundingClientRect().top;
+function breaks(sheet, height) {
+  const top = sheet.getBoundingClientRect().top;
   // Stop at the final content edge. Bottom padding alone can create a blank page.
   const note = sheet.querySelector(".sheet-note");
   const total = Math.ceil((note || sheet).getBoundingClientRect().bottom - top);
-  const last = note?.previousElementSibling;
+
   const spans = [];
   function protect(rect) {
     if (rect.height > 0 && rect.height < height)
       spans.push([Math.round(rect.top - top), Math.round(rect.bottom - top)]);
   }
   for (const block of sheet.querySelectorAll(
-    ".sheet-banner,.sheet-recall,.sheet-head,.sheet-note,.katex,li,h2,h4",
+    ".sheet-banner,.sheet-head,.sheet-note,.katex,h2,h4",
   ))
     protect(block.getBoundingClientRect());
   // Adjacent topics share a fractional boundary. Snap both ends identically.
-  // Only keep a topic intact when moving it would cost less than a third of a page.
+  // Keep short callouts intact but allow long explanations to flow across pages.
+  for (const block of sheet.querySelectorAll(".sheet-recall,li")) {
+    const rect = block.getBoundingClientRect();
+    if (rect.height <= height / 10) protect(rect);
+  }
   for (const el of sheet.querySelectorAll(".sheet-topic")) {
     const rect = el.getBoundingClientRect();
-    if (rect.height <= height / 3) protect(rect);
+    if (rect.height <= height / 10) protect(rect);
     else {
       const head = el.querySelector(".sheet-head").getBoundingClientRect();
       protect({
         top: rect.top,
-        bottom: head.bottom + 32,
-        height: head.bottom + 32 - rect.top,
+        bottom: head.bottom + 22,
+        height: head.bottom + 22 - rect.top,
       });
     }
-  }
-  if (last?.matches(".sheet-topic")) {
-    const start = last.getBoundingClientRect().top;
-    const bottom = note.getBoundingClientRect().bottom;
-    if (bottom - start < height / 3)
-      protect({ top: start, bottom, height: bottom - start });
   }
   const walker = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
@@ -49,13 +46,11 @@ function breaks(sheet) {
   spans.sort((a, b) => b[0] - a[0]);
   const edges = [0];
   for (let start = 0; start < total;) {
-    // If only the disclaimer would spill, fit the final block at >= 95% scale.
-    const onlyNote =
-      note && note.getBoundingClientRect().top - top <= start + height + 1;
-    let end = total - start <= (onlyNote ? 1015 : 965) ? total : start + height;
+    // Fit a few extra final lines without another sheet of paper.
+    let end = total - start <= height * 1.04 ? total : start + height;
     if (end < total)
       for (const [a, b] of spans) {
-        if (a > start && a < end && b > end && end - a < height / 2) end = a;
+        if (a > start && a < end && b > end) end = a;
       }
     edges.push(end);
     start = end;
@@ -75,7 +70,11 @@ export async function download(sheet, title, onProgress) {
       if (el.scrollWidth > available)
         el.style.fontSize = available / el.scrollWidth + "em";
     }
-    const edges = breaks(sheet);
+    // Reserve the bottom 40 PDF points for the footer and printer clearance.
+    const contentWidth = 540;
+    const sheetWidth = sheet.offsetWidth;
+    const pageHeight = Math.floor(((810 - 40) * sheetWidth) / contentWidth);
+    const edges = breaks(sheet, pageHeight);
     const anchor = sheet.querySelector(".sheet-video");
     const uri = video(anchor?.href);
     const box = anchor?.getBoundingClientRect(),
@@ -98,7 +97,7 @@ export async function download(sheet, title, onProgress) {
       const renderStrip = () =>
         capture(sheet, {
           scale: 2,
-          width: 680,
+          width: sheetWidth,
           height: edges[last] - top,
           y: top,
           logging: false,
@@ -136,16 +135,16 @@ export async function download(sheet, title, onProgress) {
               );
           }
           const blob = await new Promise((resolve) =>
-            canvas.toBlob(resolve, "image/jpeg", 0.94),
+            canvas.toBlob(resolve, "image/jpeg", 0.84),
           );
           canvas.width = canvas.height = 0;
           const image = await pdf.embedJpg(await blob.arrayBuffer());
           await image.embed();
           const page = pdf.addPage([595.28, 841.89]);
-          const width = 540 * Math.min(1, 965 / height);
-          const h = (height * width) / 680;
+          const width = contentWidth * Math.min(1, pageHeight / height);
+          const h = (height * width) / sheetWidth;
           page.drawImage(image, {
-            x: 28 + (540 - width) / 2,
+            x: 28 + (contentWidth - width) / 2,
             y: 810 - h,
             width,
             height: h,
@@ -157,8 +156,11 @@ export async function download(sheet, title, onProgress) {
             box.top - origin.top >= edges[i - 1] &&
             box.top - origin.top < edges[i]
           ) {
-            const scale = width / 680;
-            const x = 28 + (540 - width) / 2 + (box.left - origin.left) * scale;
+            const scale = width / sheetWidth;
+            const x =
+              28 +
+              (contentWidth - width) / 2 +
+              (box.left - origin.left) * scale;
             const y = 810 - (box.bottom - origin.top - edges[i - 1]) * scale;
             const annotation = pdf.context.obj({
               Type: "Annot",

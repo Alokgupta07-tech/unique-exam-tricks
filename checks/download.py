@@ -27,6 +27,9 @@ with sync_playwright() as playwright:
             doc = fitz.open(event.value.path(), filetype="pdf")
             for sheet in doc:
                 assert len(sheet.get_images()) == 1
+                artwork = sheet.get_image_info()[0]["bbox"]
+                assert artwork[0] >= 27 and artwork[2] <= 569
+                assert artwork[1] >= 31 and artwork[3] <= 802
                 assert abs(sheet.rect.width - 595) < 1
                 assert "UNIQUE EXAM TRICKS" in sheet.get_text()
                 pix = sheet.get_pixmap(clip=fitz.Rect(0, 0, 595, 810))
@@ -66,7 +69,7 @@ with sync_playwright() as playwright:
         click("pack0")
         count=download()
         print(width,"12 topics",count,"pages")
-        assert 2<=count<=4, count
+        assert 1 <= count <= 2, count
         page.evaluate(r"""() => {
           const key="uet-demo-2", d=JSON.parse(localStorage.getItem(key));
           const s=d.packs[0].sections[0];

@@ -57,8 +57,8 @@ with sync_playwright() as p:
  assert 'mock.pdf' in t.locator('.file').inner_text()
  click('video');click('quick1');click('choose0');click('answer1');click('answer0')
  assert '2/2' in t.locator('.document').inner_text()
- click('tab3');t.locator('summary').click();click('next')
- assert 'Electric field' in t.locator('summary').inner_text()
+ click('tab3');t.locator('.document summary').click();click('next')
+ assert 'Electric field' in t.locator('.document summary').inner_text()
  click('tab0')
  pdf=fitz.open(stream=t.pdf(),filetype='pdf')
  assert 'Electric field' in ''.join(p.get_text() for p in pdf)
@@ -77,7 +77,7 @@ with sync_playwright() as p:
  }""")
  t.reload();click('pack0')
  pages=fitz.open(stream=t.pdf(prefer_css_page_size=True),filetype="pdf")
- assert len(pages)>2
+ assert 2 <= len(pages) <= 5
  result="".join(page.get_text() for page in pages)
  for n in range(1,15):assert result.count('Lesson '+str(n)+' ')==1
  for page in pages:
